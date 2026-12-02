@@ -5,9 +5,11 @@ import java.util.Objects;
 /** A panel-local, explicit pin. Locking never starts or reserves a queue. */
 final class SessionPinState {
     private String target;
+    private NativeAgent agent;
     private String invalidReason;
 
     String target() { return target; }
+    NativeAgent agent() { return agent; }
     String invalidReason() { return invalidReason; }
     boolean locked() { return target != null && invalidReason == null; }
 
@@ -23,18 +25,21 @@ final class SessionPinState {
         return SerialQueueState.armRefusal(withExpected(guard, guard.currentId()));
     }
 
-    String lock(SingleSubmissionState.Guard guard, String confirmedId, boolean queueUsed) {
+    String lock(SingleSubmissionState.Guard guard, String confirmedId, NativeAgent confirmedAgent, boolean queueUsed) {
         String refusal = lockRefusal(guard, queueUsed);
         if (refusal != null) return refusal;
         if (!Objects.equals(confirmedId, guard.currentId())) return "确认期间会话已改变，请重新核对";
+        if (confirmedAgent == null || confirmedAgent != NativeAgent.from(guard)) return "确认期间 Agent 已改变，请重新核对";
         if (locked()) return "已有运行时锁定，请保持当前会话";
         target = confirmedId;
+        agent = confirmedAgent;
         invalidReason = null;
         return null;
     }
 
     boolean observe(SingleSubmissionState.Guard guard) {
         if (!locked()) return false;
+        if (agent != NativeAgent.from(guard)) return invalidate("锁定的 Agent 已改变或无法核对");
         String refusal = SerialQueueState.environmentRefusal(withExpected(guard, target));
         return refusal != null && invalidate(refusal);
     }

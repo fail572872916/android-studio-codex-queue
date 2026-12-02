@@ -31,7 +31,7 @@ public final class ProjectQueueIntegrationTest {
         second.disable(); check(access.enabled(), "ending another panel does not release ownership");
         check(queue.add("only reply B_DONE") == null && queue.begin(guard(access,pin,"RUNNING")) != null,
                 "enabling and staging do not replace explicit session lock");
-        check(pin.lock(guard(access,pin,"RUNNING"),"conversation",false) == null, "pin existing native A while running");
+        check(pin.lock(guard(access,pin,"RUNNING"),"conversation",NativeAgent.CODEX, false) == null, "pin existing native A while running");
         queue.bindBeforeStart("conversation", "RUNNING");
         check(queue.begin(guard(access,pin,"READY")) == null, "arm behind A even when metadata turns READY early");
         check(queue.takeNext(guard(access,pin,"READY"),0) == null && queue.takeNext(guard(access,pin,"READY"),2*q) == null,
@@ -53,7 +53,7 @@ public final class ProjectQueueIntegrationTest {
         check(second.enable(BUILD,OTHER,OTHER,new Object(),true,true),"other project can start only after fresh opt-in");
         second.disable(); check(access.enable(BUILD,ROOT,ROOT,FRAME,true,true),"returning requires a new opt-in");
         check(queue.takeNext(guard(access,pin,"READY"),10*q)==null,"old queue and pin never resume");
-        var pin2 = new SessionPinState(); pin2.lock(guard(access,pin2,"READY"), "conversation", false);
+        var pin2 = new SessionPinState(); pin2.lock(guard(access,pin2,"READY"), "conversation", NativeAgent.CODEX, false);
         var waiting = new SerialQueueState(new AtomicBoolean()); waiting.bindBeforeStart("conversation", "READY");
         waiting.externalEvent("conversation",true,false); waiting.add("B");
         check(waiting.begin(guard(access,pin2,"READY"))==null && waiting.takeNext(guard(access,pin2,"READY"),0)==null

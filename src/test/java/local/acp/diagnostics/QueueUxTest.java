@@ -18,7 +18,7 @@ public final class QueueUxTest {
     static final SingleSubmissionState.Guard ready=g(ID,"READY",AGENT,true,true), busy=g(ID,"RUNNING",AGENT,true,true);
     static void confirmation(){
         Object frame=new Object(), manager=new Object(), binding=new String("same id and generation");
-        var ticket=new ActivationTicket("sample",frame,binding,manager,ID);
+        var ticket=new ActivationTicket("sample",frame,binding,manager,ID,NativeAgent.CODEX);
         check(ticket.refusal("sample",frame,binding,manager,busy,false)==null,"can confirm behind an existing turn");
         check(ticket.refusal("other",frame,binding,manager,ready,false)!=null,"project changed");
         check(ticket.refusal("sample",new Object(),binding,manager,ready,false)!=null,"frame changed");

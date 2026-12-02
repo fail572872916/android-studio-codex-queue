@@ -1,12 +1,12 @@
 <idea-plugin>
   <id>local.acp.session.diagnostics</id>
   <name>Codex 队列</name>
-  <version>0.5.0-rc8</version>
+  <version>0.5.0-rc9</version>
   <vendor>Local project build</vendor>
   <description><![CDATA[
     Local diagnostic tool window for the exact installed Android Studio build.
     Observes metadata and offers an explicitly started editable in-memory task queue.
-    Disabled by default. Requires explicit project opt-in and a pinned existing Codex conversation; no cross-project dispatch.
+    Disabled by default. Requires explicit project opt-in and a pinned existing Codex ACP or Built-in Agent conversation; no cross-project dispatch.
     One confirmation enables delivery to an explicitly named existing session. Drafts are local until confirmed.
     Supports single multiline tasks and previewed line-by-line batch staging while unstarted or paused.
     Attach up to eight local files to one instruction from the project tree, file picker or file-manager paste. Files are sent as native file references.

@@ -44,17 +44,17 @@ final class SingleSubmissionState {
          if (var0.expectedId() != null && !var0.expectedId().isBlank()) {
             if (!Objects.equals(var0.expectedId(), var0.currentId())) {
                return "当前候选不是锁定的已有会话";
-            } else if ("codex-acp".equals(var0.hostAgent()) && "codex-acp".equals(var0.metadataAgent())) {
+            } else if (NativeAgent.from(var0) != null) {
                if (!"READY".equals(var0.status())) {
                   return "目标会话尚未 READY";
                } else {
                   return !var0.trusted() ? "项目尚未允许原生 Agent 运行" : null;
                }
             } else {
-               return "宿主与元数据必须同时指向 codex-acp";
+               return "请在原生窗口选择 Codex ACP 或 Built-in Agent，并等待会话信息一致";
             }
          } else {
-            return "请先锁定当前原生 Codex 会话";
+            return "请先锁定当前原生 Agent 会话";
          }
       } else {
          return "请先开始观察并注册生命周期监听器";

@@ -31,7 +31,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Plugin compilation failed.' }
 $tests = @(Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'src\test\java') -Recurse -Filter '*.java' | ForEach-Object FullName)
 & $compiler '--release' '21' '-encoding' 'UTF-8' '-proc:none' '-classpath' ($classes + ';' + $sdkClasspath) '-d' $testClasses @tests
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
-foreach ($test in @('ObservationStateTest', 'SingleSubmissionStateTest', 'SuspendCallBridgeTest', 'FixedQueueStateTest', 'SerialQueueStateTest', 'SessionPinStateTest', 'BatchQueueStateTest', 'ProjectQueueIntegrationTest', 'WindowHoldTest', 'QueueUxTest', 'TaskFilesTest', 'ProjectFilesActionTest', 'PanelLayoutReview')) {
+foreach ($test in @('ObservationStateTest', 'SingleSubmissionStateTest', 'SuspendCallBridgeTest', 'FixedQueueStateTest', 'SerialQueueStateTest', 'SessionPinStateTest', 'BuiltInQueueTest', 'BatchQueueStateTest', 'ProjectQueueIntegrationTest', 'WindowHoldTest', 'QueueUxTest', 'TaskFilesTest', 'ProjectFilesActionTest', 'PanelLayoutReview')) {
     & $java '-Djava.awt.headless=true' '-classpath' ($classes + ';' + $testClasses + ';' + $sdkClasspath) ('local.acp.diagnostics.' + $test)
     if ($LASTEXITCODE -ne 0) { throw "Checks failed: $test" }
 }
