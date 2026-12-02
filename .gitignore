@@ -1,0 +1,24 @@
+# Local builds and packaged plugins
+/build/
+/out/
+*.class
+*.jar
+*.zip
+
+# Local IDE state, test instances and diagnostics
+.idea/
+*.iml
+local.properties
+/sandbox/
+/sandboxes/
+/logs/
+*.log
+*.log.*
+hs_err_pid*
+
+# Machine settings and credentials
+.env
+.env.*
+.codex/
+.DS_Store
+Thumbs.db
