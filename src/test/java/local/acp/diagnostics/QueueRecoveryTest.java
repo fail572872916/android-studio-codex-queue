@@ -11,8 +11,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class QueueRecoveryTest {
     private static int checks;
     private static final long T = SerialQueueState.QUIET_NANOS;
-    private static final SingleSubmissionState.Guard READY = new SingleSubmissionState.Guard(
-            true, true, true, true, "chat", "chat", "codex-acp", "codex-acp", "READY", true);
 
     private static void check(boolean value, String message) {
         if (!value) throw new AssertionError(message);
@@ -26,9 +24,9 @@ public final class QueueRecoveryTest {
 
     private static SerialQueueState queue() { return new SerialQueueState(new AtomicBoolean()); }
 
-    private static SerialQueueState.Dispatch reserve(SerialQueueState queue) {
-        check(queue.begin(READY) == null && queue.takeNext(READY, 0) == null, "explicit arm and quiet interval");
-        var dispatch = queue.takeNext(READY, T);
+    private static SerialQueueState.Dispatch reserve(SerialQueueState queue, SingleSubmissionState.Guard ready) {
+        check(queue.begin(ready) == null && queue.takeNext(ready, 0) == null, "explicit arm and quiet interval");
+        var dispatch = queue.takeNext(ready, T);
         check(dispatch != null, "first task reserved");
         return dispatch;
     }
@@ -53,7 +51,7 @@ public final class QueueRecoveryTest {
                 "queue lives in the private workspace, not shared project settings");
     }
 
-    public static void main(String[] args) throws Exception {
+    private static void verify(SingleSubmissionState.Guard ready) throws Exception {
         Path file = Files.createTempFile("队列恢复 ", ".txt");
         try {
             var original = queue();
@@ -67,7 +65,7 @@ public final class QueueRecoveryTest {
             var restored = SerialQueueState.restore(snapshot);
             check(restored.rows().stream().map(SerialQueueState.Row::id).toList().equals(List.of(3L, 1L, 2L)), "pending execution order survives restart");
             check(!restored.reserved() && !restored.usedInProcess() && restored.paused(), "no conversation, owner or sending permission restored");
-            check(restored.takeNext(READY, 0) == null && restored.takeNext(READY, 100*T) == null, "polling cannot auto-enable a recovered queue");
+            check(restored.takeNext(ready, 0) == null && restored.takeNext(ready, 100*T) == null, "polling cannot auto-enable a recovered queue");
             check(snapshot.draft.equals("未完成的草稿\n第二行") && QueueSnapshot.paths(snapshot.draftFiles).equals(List.of(file))
                     && !snapshot.notificationsEnabled, "draft, files and notification preference retained");
             restored.delete(3);
@@ -76,7 +74,7 @@ public final class QueueRecoveryTest {
             check(deleted.rows().getLast().id() == 4, "deleted IDs are not reused after recovery");
 
             var prepared = queue(); prepared.add("A", List.of(file)); prepared.add("B");
-            var uninvoked = reserve(prepared);
+            var uninvoked = reserve(prepared, ready);
             var beforeCall = SerialQueueState.restore(prepared.snapshot("", List.of(), true));
             check(beforeCall.pendingCount() == 2 && beforeCall.rows().getFirst().id() == uninvoked.id()
                     && beforeCall.uncertainCount() == 0, "reserved but uninvoked task returns to the head exactly once");
@@ -87,13 +85,13 @@ public final class QueueRecoveryTest {
             check(afterCall.pendingCount() == 1 && afterCall.uncertainCount() == 1
                     && afterCall.editable(uninvoked.id()) == null, "invoked task becomes an immutable uncertain record");
             check(afterCall.rows().getFirst().phase().contains("不会自动重发"), "uncertain state is visible in history");
-            var next = reserve(afterCall);
+            var next = reserve(afterCall, ready);
             check(next.id() == 2 && next.prompt().equals("B"), "fresh confirmation sends only genuinely pending B");
             afterCall.apiOther(uninvoked, "old callback");
             check(!afterCall.halted() && afterCall.current() == next, "old process callback cannot affect recovered queue");
 
             prepared.apiSuccess(uninvoked, "chat"); prepared.started(uninvoked, "chat"); prepared.finished(uninvoked, "chat", false);
-            prepared.takeNext(READY, 2*T); prepared.takeNext(READY, 3*T);
+            prepared.takeNext(ready, 2*T); prepared.takeNext(ready, 3*T);
             var done = SerialQueueState.restore(prepared.snapshot("", List.of(), true));
             check(done.completedCount() == 1 && done.pendingCount() == 1 && done.uncertainCount() == 0,
                     "completed A remains history; newly reserved but uninvoked B remains pending");
@@ -122,6 +120,11 @@ public final class QueueRecoveryTest {
             check(absent.editable(1).files().equals(List.of(file)) && !TaskFiles.available(absent.editable(1).files()),
                     "missing files remain visible and will be held by submission preflight");
         } finally { Files.deleteIfExists(file); }
+    }
+
+    public static void main(String[] args) throws Exception {
+        for (var agent : NativeAgent.values())
+            verify(new SingleSubmissionState.Guard(true,true,true,true,"chat","chat",agent.id,agent.id,"READY",true));
         System.out.println("QueueRecoveryTest: " + checks + " checks passed (real workspace XML, restart, uncertainty and corruption)");
     }
 }

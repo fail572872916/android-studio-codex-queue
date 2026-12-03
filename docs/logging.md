@@ -16,7 +16,7 @@
 | --- | --- |
 | `QUEUE_ADD` / `QUEUE_BATCH_ADD` | 单项或批量暂存成功；包含任务数及附件数量。 |
 | `QUEUE_EDIT` | 等待项已更新、移动或移除。 |
-| `PROJECT_ENABLED` / `SESSION_PIN_LOCKED` / `QUEUE_ARMED` | 用户已确认项目和目标会话，本轮发送已启用。 |
+| `PROJECT_ENABLED` / `SESSION_PIN_LOCKED` / `QUEUE_ARMED` | 用户已确认项目、Agent 和目标会话，本轮发送已启用。rc2 起记录 `agent=codex-acp` 或 `agent=android-studio-agent-v2`；诊断中也显示锁定 Agent。 |
 | `QUEUE_DISPATCH` | 开始处理某项的原生提交；还需看提交返回及生命周期。 |
 | `SUBMIT_API Success` | 原生提交入口返回成功，不能单独判断任务已执行完成。 |
 | `UserQueryStarted` / `UserQueryFinished` / `STATUS READY` | 原生主任务开始、结束及会话状态；队列结合这些事件确认执行流程结束。 |

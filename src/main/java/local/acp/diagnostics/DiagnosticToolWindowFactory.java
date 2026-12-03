@@ -43,7 +43,7 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.6.0-rc1";
+   static final String VERSION = "0.6.0-rc2";
    static final String NOTIFICATION_GROUP = "Codex Queue";
    private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
 
@@ -274,22 +274,22 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             // Read-only preflight; listeners cover a native turn ending or failing while the dialog is open.
             observation.start();lastStatus=null;lastNotice=null;poll();
             var before=readGuard(true);String why=SessionPinState.lockRefusal(before,false);
-            if(why!=null){notifyUser("请先打开原生 Codex 会话，再点启用。"+why);return;}
-            timer.start();var ticket=new ActivationTicket(path,f,binding,listenedManager,before.currentId());
+            if(why!=null){notifyUser(why);return;}
+            timer.start();var ticket=new ActivationTicket(path,f,binding,listenedManager,before.currentId(),NativeAgent.from(before));
             queue.bindBeforeStart(ticket.id(),before.status());
-            String title=roomTitle==null?"原生 Codex 会话":roomTitle;
+            String title=roomTitle==null?"当前原生会话":roomTitle;
             Object[] keys={"启用自动发送","暂不开启"};
             String recovery=queue.uncertainCount()==0?"":"\n\n恢复记录中有 "+queue.uncertainCount()+" 个已发出任务结果待核对，不会自动重发。请先核对原生会话记录。";
-            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
+            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\nAgent："+ticket.agent().label+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
             if(answer!=0){notifyUser("未启用，暂存的任务已保留。");return;}
             if(disposed||project.isDisposed())return;
             var after=readGuard(true);why=ticket.refusal(project.getBasePath(),WindowManager.getInstance().getFrame(project),binding,listenedManager,after,previewLostWindow||currentFocus()==SerialQueueState.Focus.UNBOUND_WINDOW);
             if(why!=null){notifyUser("未启用："+why);return;}
             if(!access.enable(build,ticket.path(),project.getBasePath(),f,AgentProjectTrust.INSTANCE.isAgentAllowed(project),layoutOK())){notifyUser("未启用：项目条件已改变或队列已被占用。");return;}
-            why=sessionPin.lock(submissionGuard(),ticket.id(),queue.usedInProcess());
-            if(why==null)why=queue.beginConfirmed(submissionGuard());
+            why=sessionPin.lock(submissionGuard(),ticket.id(),ticket.agent(),queue.usedInProcess());
+            if(why==null){var guard=submissionGuard();why=sessionPin.observe(guard)?sessionPin.invalidReason():queue.beginConfirmed(guard);}
             if(why!=null){notifyUser("未启用："+why);return;}
-            committed=true;record("PROJECT_ENABLED | SESSION_PIN_LOCKED | QUEUE_ARMED | conversation="+safe(ticket.id())+" | pending="+queue.pendingCount());
+            committed=true;record("PROJECT_ENABLED | SESSION_PIN_LOCKED | QUEUE_ARMED | agent="+ticket.agent().id+" | conversation="+safe(ticket.id())+" | pending="+queue.pendingCount());
          } catch(RuntimeException|LinkageError ex){notifyUser("无法启用，请查看诊断。");record("ENABLE_FAILED | "+safe(ex.getClass().getName()));}
          finally{
             previewing=false;
@@ -372,6 +372,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
 
       private String pinSummary() {
          return "项目启用: " + this.access.enabled() + "\n运行时锁定 ID: " + DiagnosticToolWindowFactory.safe(this.sessionPin.target())
+               + "\n锁定 Agent: " + (sessionPin.agent()==null?"<none>":sessionPin.agent().id)
                + "\n有效锁定 ID: " + DiagnosticToolWindowFactory.safe(this.sessionPin.effectiveId())
                + "\n运行时锁定状态: " + (this.sessionPin.locked() ? "已锁定"
                      : this.sessionPin.invalidReason() == null ? "未锁定" : "已失效：" + this.sessionPin.invalidReason());
@@ -709,7 +710,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
                   } else {
                      synchronized(this) {
                         JobKt.ensureActive(var3x.getContext());
-                        String var6 = SingleSubmissionState.refusal(this.submissionGuard());
+                        String var6 = this.queue.dispatchRefusal(this.submissionGuard());
                         var finalFocus = this.currentFocus();
                         this.applyFocus(finalFocus);
                         if (finalFocus == SerialQueueState.Focus.BOUND && this.binding == var2 && var6 == null && this.queue.invoked(var1)) {
@@ -718,6 +719,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
                            this.saveQueue();
                            return TaskFiles.submit(var4,var1,var3x);
                         } else {
+                           if(var6!=null && this.queue.accepts(var1)) this.queue.halt(var6);
                            throw new IllegalStateException("Final submission guard refused");
                         }
                      }

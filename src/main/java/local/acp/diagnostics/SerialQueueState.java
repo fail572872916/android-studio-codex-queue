@@ -16,6 +16,7 @@ final class SerialQueueState {
    private final List<Task> pending = new ArrayList<>();
    private long sequence;
    private String target;
+   private NativeAgent agent;
    private String reason;
    private boolean halted;
    private boolean paused;
@@ -306,6 +307,7 @@ final class SerialQueueState {
          return "本轮队列已启动，不能重复启动";
       } else {
          this.target = var1.currentId();
+         this.agent = NativeAgent.from(var1);
          this.externalBusy = this.stagedBusy || "RUNNING".equals(var1.status());
          this.paused = false;
          return null;
@@ -348,7 +350,8 @@ final class SerialQueueState {
    String resume(SingleSubmissionState.Guard var1, Focus focus) {
       if (focus != Focus.BOUND) return "请回到最初启用队列的项目窗口恢复发送";
       if (this.running() && this.paused) {
-         String var2 = armRefusal(var1);
+         String var2 = targetRefusal(var1);
+         if (var2 == null) var2 = armRefusal(var1);
          if (var2 == null && Objects.equals(this.target, var1.currentId())) {
             this.paused = false;
             this.windowHold = false;
@@ -369,7 +372,7 @@ final class SerialQueueState {
 
    void observe(SingleSubmissionState.Guard var1, long var2) {
       if (this.running()) {
-         String var4 = environmentRefusal(var1);
+         String var4 = targetRefusal(var1);
          if (var4 == null && Objects.equals(this.target, var1.currentId())) {
             boolean var5 = "READY".equals(var1.status()) && !this.externalBusy && (this.active == null || this.active.apiSuccess && this.active.started && this.active.finished);
             if (!var5) {
@@ -389,6 +392,17 @@ final class SerialQueueState {
 
    Dispatch takeNext(SingleSubmissionState.Guard var1, long var2) {
       return takeNext(var1, var2, Focus.BOUND);
+   }
+
+   String targetRefusal(SingleSubmissionState.Guard guard) {
+      if (!Objects.equals(target, guard.currentId()) || agent == null || NativeAgent.from(guard) != agent)
+         return "锁定的会话或 Agent 已改变，等待项保留";
+      return environmentRefusal(guard);
+   }
+
+   String dispatchRefusal(SingleSubmissionState.Guard guard) {
+      String why = targetRefusal(guard);
+      return why != null ? why : SingleSubmissionState.refusal(guard);
    }
 
    Dispatch takeNext(SingleSubmissionState.Guard var1, long var2, Focus focus) {
@@ -507,6 +521,7 @@ final class SerialQueueState {
 
    void halt(String var1) {
       if (this.reserved() && !this.halted) {
+         this.returnUnsent();
          this.halted = true;
          this.reason = var1;
          if (this.active != null) {

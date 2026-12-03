@@ -12,11 +12,9 @@ import javax.swing.*;
 public final class QueueEditingTest {
     private static int checks;
     private static final long T = SerialQueueState.QUIET_NANOS;
-    private static final SingleSubmissionState.Guard READY = new SingleSubmissionState.Guard(
-            true, true, true, true, "chat", "chat", "codex-acp", "codex-acp", "READY", true);
     private static void check(boolean value, String why) { if (!value) throw new AssertionError(why); checks++; }
 
-    private static void verify(Path first, Path second) {
+    private static void verify(Path first, Path second, SingleSubmissionState.Guard ready) {
         var q = new SerialQueueState(new AtomicBoolean());
         q.add("原始说明", List.of(first)); q.add("第二项"); q.move(2,-1);
         check(q.update(1,"修改后的说明\n第二行",List.of(second))==null, "pending task can change text and files");
@@ -53,12 +51,12 @@ public final class QueueEditingTest {
         composer.setCompose(false,true);
         check(!composer.edit.isEnabled() && composer.detail.isEnabled(), "halted queue remains readable but cannot be edited");
 
-        check(q.begin(READY)==null && q.takeNext(READY,0)==null, "arm edited queue");
-        var active=q.takeNext(READY,T); q.invoked(active);
+        check(q.begin(ready)==null && q.takeNext(ready,0)==null, "arm edited queue");
+        var active=q.takeNext(ready,T); q.invoked(active);
         check(q.update(active.id(),"cannot change active",List.of())!=null && q.editable(active.id())==null,
                 "already dispatched tasks cannot be edited");
         q.apiSuccess(active,"chat");q.started(active,"chat");q.finished(active,"chat",false);
-        q.takeNext(READY,2*T);var updated=q.takeNext(READY,3*T);
+        q.takeNext(ready,2*T);var updated=q.takeNext(ready,3*T);
         check(updated.id()==1 && updated.prompt().equals("尚未保存的编辑") && updated.files().equals(List.of(first)),
                 "dispatch uses the saved edit and its exact attachments");
         q.halt("test halt");
@@ -68,7 +66,12 @@ public final class QueueEditingTest {
     public static void main(String[] args) throws Exception {
         var directory=Files.createTempDirectory("queue-editor-");
         Path first=Files.writeString(directory.resolve("第一份.txt"),"a"), second=Files.writeString(directory.resolve("第二份.txt"),"b");
-        try { SwingUtilities.invokeAndWait(()->verify(first,second)); }
+        try {
+            for (var agent : NativeAgent.values()) {
+                var ready = new SingleSubmissionState.Guard(true,true,true,true,"chat","chat",agent.id,agent.id,"READY",true);
+                SwingUtilities.invokeAndWait(()->verify(first,second,ready));
+            }
+        }
         finally { Files.deleteIfExists(first); Files.deleteIfExists(second); Files.deleteIfExists(directory); }
         System.out.println("QueueEditingTest: " + checks + " checks passed (pending edits, draft isolation and Swing actions)");
     }

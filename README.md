@@ -1,37 +1,39 @@
 # Codex Queue for Android Studio
 
-在 Android Studio 里用 Codex 时，可以趁上一条任务还在执行，把后面的任务和附件排好。队列会把任务依次发到**同一个原生 Codex ACP 会话**。回复、工具调用和审批都在 Android Studio 原来的 Agent 窗口里。支持本地恢复队列与草稿、编辑等待项，以及完成和异常通知。
+在 Android Studio 里用 Codex ACP 或 Built-in Agent 时，可以趁上一条任务还在执行，把后面的任务和附件排好。队列会把任务依次发到**同一个已确认的原生 Agent 会话**。回复、工具调用和审批都在 Android Studio 原来的 Agent 窗口里。支持本地恢复队列与草稿、编辑等待项，以及完成和异常通知。
 
-*Queue tasks with files and instructions, then run them one at a time in the same native Codex ACP session in Android Studio.*
+*Queue tasks with files and instructions, then run them one at a time in the same native Codex ACP or Built-in Agent session in Android Studio.*
 
 ![Codex 队列面板：上方编辑说明和附件，中间控制发送，下方查看执行顺序。左侧已开启，右侧已暂停。](docs/assets/queue-panel.png)
 
 预览使用插件的 Swing 面板和示例任务渲染，展示亮色和暗色两种状态。
 
-[文档目录](docs/README.md) · [版本变更日志](CHANGELOG.md) · [RC 说明](docs/releases/0.6.0-rc1.md) · [诊断与日志](docs/logging.md)
+[文档目录](docs/README.md) · [版本变更日志](CHANGELOG.md) · [RC 说明](docs/releases/0.6.0-rc2.md) · [诊断与日志](docs/logging.md)
 
 ## 兼容性
 
 | 项目 | 当前范围 |
 | --- | --- |
-| 插件版本 | `0.6.0-rc1`（候选版，中文界面） |
+| 插件版本 | `0.6.0-rc2`（候选版，中文界面） |
 | IDE | Android Studio Rabbit 3 · 2026.2.3 RC 2 |
 | 完整 build | `AI-262.10968.63.2623.17021952`（可在 **Help → About** 核对） |
-| Agent | 已在 Android Studio 原生 Agent 窗口配置好的 `codex-acp`；开发环境版本为 `2.12.1` |
+| Agent | 原生 Codex ACP（`codex-acp`，开发环境为 `2.12.1`）或 Built-in Agent（`android-studio-agent-v2`）；需先完成各自配置 |
 
-插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。构建入口支持 Windows、macOS 和 Linux，三个平台的编译、16 组无界面插件测试和打包均已在 [GitHub Actions](https://github.com/fail572872916/android-studio-codex-queue/actions/workflows/build.yml) 通过。macOS arm64 本机另通过包含真实窗口检查的全部 17 组测试，并在隔离 IDE 中实测队列与草稿恢复、任务编辑、原生 Codex 串行发送、文件引用、附件缺失暂停、通知和同进程切窗保护。具体结果与服务商错误等限制见[验收记录](docs/validation/2026-12-03.md)，本轮变化见 [RC 说明](docs/releases/0.6.0-rc1.md)。Windows/Linux 的原生 Agent 界面仍需实机验收。
+插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。`0.6.0-rc2` 补入 rc9 分支的 Built-in Agent 支持；`0.6.0-rc1` 仍仅支持 Codex ACP。启用时同时锁定会话和 Agent，切换任一项都会停止后续发送并保留等待项。
+
+本机 macOS arm64 全部 18 组检查通过，恢复、编辑和通知用例分别覆盖两种 Agent 身份；隔离 IDE 已验证 Built-in 启用及切换停发，并用两条真实 Codex 任务验证串行发送、正确回复和单次提交。本机 Built-in 尚未完成服务配置，真实回复和串行执行仍待验证。rc1 的三平台构建与 Codex 实机记录、rc9 分支的 Windows Built-in 记录均单独保留，详见 [rc2 验证记录](docs/validation/2026-12-03-rc2.md)和 [RC 说明](docs/releases/0.6.0-rc2.md)。
 
 ## 安装
 
-1. 准备 `acp-session-diagnostics-0.6.0-rc1.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成，或下载[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
+1. 准备 `acp-session-diagnostics-0.6.0-rc2.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成，或下载[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
 2. 建议先用独立的 Android Studio 测试实例。打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择安装包，不用解压，按 IDE 提示应用。
-3. 打开项目和原生 Codex 会话，在右侧工具窗口栏点 **Codex 队列**。找不到入口时，按 **Ctrl+Shift+A** 搜索 **添加到 Codex 队列**。
+3. 打开项目和已完成配置的原生 Codex ACP 或 Built-in Agent 会话，在右侧工具窗口栏点 **Codex 队列**。找不到入口时，按 **Ctrl+Shift+A** 搜索 **添加到 Codex 队列**。
 
 ## 排第一组任务
 
 1. 在 **新建任务** 中写「对照这两个文件，列出登录失败时提示不一致的地方」。点 **添加文件…** 选两份文件，也可以在 Project 树多选后右键 **添加到 Codex 任务草稿**。
 2. 按 **Ctrl+Enter** 或点 **加入队列**。说明和文件组成一项，普通 Enter 只换行。再加一条「根据上一步发现，列出需要补测的场景」。此时可以检查顺序；默认不会发送。
-3. 点 **启用队列…**，核对当前项目和目标会话，再确认 **启用自动发送**。第一条结束、原生会话持续就绪后，队列才会发第二条。执行中也可以继续追加。
+3. 点 **启用队列…**，核对当前项目、Agent 和目标会话，再确认 **启用自动发送**。第一条结束、原生会话持续就绪后，队列才会发第二条。执行中也可以继续追加。
 
 选中等待项可**上移、下移、编辑、移除或查看详情**，双击或按 Enter 可编辑。编辑保留原编号与顺序，说明和附件一起保存，不覆盖新建任务草稿。若队列已开启，编辑前会先暂停后续发送，保存或取消后需手动恢复。**暂停后续**不会中断当前原生任务。若只想体验界面，到第 2 步即可。
 
@@ -45,7 +47,7 @@
 
 ## 使用边界
 
-- **会话和窗口：** 切到同一 IDE 的另一个项目窗口后，未发送的任务留在原队列；回到原窗口需手动点 **恢复发送**。队列不会自动换到另一条会话或重试结果不明的请求。
+- **会话和窗口：** 切到同一 IDE 的另一个项目窗口后，未发送的任务留在原队列；回到原窗口需手动点 **恢复发送**。切换原生会话或 Agent 会终止本轮，未发送项保留；切回不会恢复发送。队列不会自动换目标或重试结果不明的请求。
 - **附件：** 每条最多 8 个本地普通文件。支持文件选择器、项目树和粘贴资源管理器复制的文件。队列保存的是文件引用，等候期间修改文件会影响 Agent 读到的内容；发送前发现附件不可读会暂停。粘贴截图像素前需先将图片保存为文件。
 - **结果：** 完成通知表示观察到原生任务的执行流程结束，不代表业务验收通过。部分服务商错误（如余额不足）会以原生会话中的文本显示，IDE 仍可能上报正常结束，此时队列也会显示流程完成。请在 Agent 窗口核对回复。**更多…** 中可查看本轮任务及诊断。若公开报告问题，请先遮盖诊断中的项目目录和会话标识。
 
@@ -73,7 +75,7 @@ Windows PowerShell：
 
 所有平台都可以设置 `ANDROID_STUDIO_HOME`，或使用统一入口 `python3 build.py --ide-home ...`。macOS 还会尝试在 `~/Applications` 和 `/Applications` 中查找安装，Linux 会尝试 `/opt/android-studio` 和 `/usr/local/android-studio`。
 
-脚本自动发现测试，当前共 17 组，通过后打印 `PLUGIN_ZIP=...`。该路径指向可安装的 ZIP。默认包含真实 AWT 窗口归属测试，需要桌面会话；无显示器的构建环境可加 `--headless`（PowerShell 用 `-Headless`），输出会明确列出跳过的测试。构建不需要登录 Codex，不启动 Android Studio，也不向 Agent 发送任务。
+脚本自动发现测试，当前共 18 组，通过后打印 `PLUGIN_ZIP=...`。该路径指向可安装的 ZIP。默认包含真实 AWT 窗口归属测试，需要桌面会话；无显示器的构建环境可加 `--headless`（PowerShell 用 `-Headless`），输出会明确列出跳过的测试。构建不需要登录 Codex，不启动 Android Studio，也不向 Agent 发送任务。
 
 ## 自动构建与下载
 
@@ -81,7 +83,7 @@ GitHub Actions 的 **Build plugin** 工作流会在提交、Pull Request 和手�
 
 在仓库的 **Actions → Build plugin → 某次成功运行 → Artifacts** 中下载 `codex-queue-平台-架构`，解开产物压缩包后，选择其中的 `acp-session-diagnostics-版本.zip` 安装。旁边的 `.zip.sha256` 可核对安装包，`build-result.json` 列出通过和跳过的测试。安装产物保留 14 天，日志与布局预览保留 7 天。
 
-CI 使用 `--headless` 运行 16 组插件测试，明确跳过需要真实窗口的 `WindowOwnerTest`；另有 6 个 SDK 准备测试（Windows 跳过 Unix tar 符号链接测试）。CI 验证编译、自动检查和打包，原生 Codex 发送仍需按[实机验收步骤](docs/testing.md)检查。SDK 准备脚本需要 Python 3.12+，工作流会自动安装；普通本地构建仍可使用原有 Python 3 环境。实现与维护说明见 [CI 说明](docs/ci.md)。
+CI 使用 `--headless` 运行 17 组插件测试，明确跳过需要真实窗口的 `WindowOwnerTest`；另有 6 个 SDK 准备测试（Windows 跳过 Unix tar 符号链接测试）。CI 验证编译、自动检查和打包，原生 Agent 发送仍需按[实机验收步骤](docs/testing.md)检查。SDK 准备脚本需要 Python 3.12+，工作流会自动安装；普通本地构建仍可使用原有 Python 3 环境。实现与维护说明见 [CI 说明](docs/ci.md)。
 
 ## 仓库结构
 
