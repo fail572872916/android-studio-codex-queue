@@ -11,10 +11,11 @@
 - 终止前归还尚未调用原生入口的预留任务，保留为等待项；已调用但结果不明的任务仍不自动重发。
 - 启用事件与诊断加入锁定 Agent ID，方便区分 Codex 与 Built-in 的路径。
 - 新增两种 Agent 的串行、切换和提交边界检查；恢复、编辑与通知测试分别覆盖两种身份。本机全部 18 组检查及 6 个 SDK 准备测试通过。
-- Mac 隔离 IDE 已验证 Built-in 启用、切换停发与等待项保留；本机 Built-in 尚未完成服务配置，真实回复与串行执行仍待验证。rc9 的 Windows 实测作为历史证据单独保留。
+- Mac 隔离 IDE 已验证 Built-in 启用、切换停发与等待项保留；macOS Built-in 的真实回复与串行执行仍待验证。rc9 的 Windows 实测作为历史证据单独保留。
 - rc2 在同一隔离 IDE 实测两条 Codex 任务，正确回复各出现一次；B 在 A 结束且 READY 持续两秒后派发，无重复提交。
+- 补录用户反馈的 Windows Built-in 文本队列实测：两轮均支持 A 运行时加入 B、A 完成后自动发送 B，每项各提交一次。复测在 READY 后 `2.001` 秒派发 B，依次回复 `ORANGE_A`、`BLUE_B`；首轮回复 `No tools.` 未达到标记预期，原记录保留。此结果不扩展到其他平台、Agent 或构建任务。
 
-[完整版本说明](docs/releases/0.6.0-rc2.md) · [验证及限制](docs/validation/2026-12-03-rc2.md)
+[完整版本说明](docs/releases/0.6.0-rc2.md) · [验证及限制](docs/validation/2026-12-03-rc2.md) · [Windows Built-in 文本队列验收](docs/validation/2026-12-03-rc2-windows.md)
 
 ## 0.6.0-rc1 · 2026-12-03
 
