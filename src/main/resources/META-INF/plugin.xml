@@ -1,22 +1,26 @@
 <idea-plugin>
   <id>local.acp.session.diagnostics</id>
   <name>Codex 队列</name>
-  <version>0.5.0-rc8</version>
+  <version>0.6.0-dev1</version>
   <vendor>Local project build</vendor>
   <description><![CDATA[
     Local diagnostic tool window for the exact installed Android Studio build.
-    Observes metadata and offers an explicitly started editable in-memory task queue.
+    Observes metadata and offers an explicitly started editable project-local task queue.
     Disabled by default. Requires explicit project opt-in and a pinned existing Codex conversation; no cross-project dispatch.
     One confirmation enables delivery to an explicitly named existing session. Drafts are local until confirmed.
     Supports single multiline tasks and previewed line-by-line batch staging while unstarted or paused.
     Attach up to eight local files to one instruction from the project tree, file picker or file-manager paste. Files are sent as native file references.
-    Supports append, pending deletion/reordering and pause/resume. No retries, persistence or new-session fallback.
+    Supports append, pending editing/deletion/reordering and pause/resume, plus optional completion and error notifications.
+    Saves tasks and drafts in the local project workspace. Restoring never enables sending or retries uncertain requests.
+    No automatic retries or new-session fallback.
     Uses internal IDE APIs. Not an official Google or OpenAI plugin.
   ]]></description>
   <idea-version since-build="262.10968.63" until-build="262.10968.63.*"/>
   <depends>com.intellij.modules.platform</depends>
   <depends>com.google.tools.ij.aiplugin</depends>
   <extensions defaultExtensionNs="com.intellij">
+    <projectService serviceImplementation="local.acp.diagnostics.QueueWorkspaceState"/>
+    <notificationGroup id="Codex Queue" displayType="BALLOON" isLogByDefault="true"/>
     <toolWindow id="Codex 队列" anchor="right" secondary="true" icon="/icons/queue.svg"
                 factoryClass="local.acp.diagnostics.DiagnosticToolWindowFactory"
                 canCloseContents="false"/>

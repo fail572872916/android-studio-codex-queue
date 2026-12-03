@@ -3,7 +3,7 @@ package local.acp.diagnostics;
 import java.awt.*;
 import static local.acp.diagnostics.SerialQueueState.Focus.*;
 
-// Uses real AWT owner chains on the local Windows JBR. None of these windows is shown.
+// Uses real AWT owner chains on the local IDE JBR. None of these windows is shown.
 public final class WindowOwnerTest {
     public static void main(String[] args) throws Exception {
         EventQueue.invokeAndWait(() -> {

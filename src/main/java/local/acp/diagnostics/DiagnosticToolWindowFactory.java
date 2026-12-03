@@ -18,6 +18,9 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.openapi.wm.WindowManager;
+import com.intellij.notification.Notification;
+import com.intellij.notification.NotificationAction;
+import com.intellij.notification.NotificationType;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.content.ContentFactory;
 import java.awt.KeyboardFocusManager;
@@ -40,7 +43,8 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.5.0-rc8";
+   static final String VERSION = "0.6.0-dev1";
+   static final String NOTIFICATION_GROUP = "Codex Queue";
    private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
 
    public void createToolWindowContent(Project var1, ToolWindow var2) {
@@ -109,6 +113,12 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       private final PropertyChangeListener windowWatcher = event -> onWindowChanged((Window)event.getNewValue());
       private SessionPinState sessionPin = new SessionPinState();
       private SerialQueueState queue = new SerialQueueState(new AtomicBoolean());
+      private QueueNotificationState notificationState = new QueueNotificationState(queue);
+      private boolean persistenceWritable = true;
+      private boolean endingRound;
+      private String savedDraft = "";
+      private List<java.nio.file.Path> savedDraftFiles = List.of();
+      private boolean savedNotificationsEnabled = true;
       private final Timer timer;
       private final String build;
       private final String environment;
@@ -130,14 +140,68 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          this.build = ApplicationInfo.getInstance().getBuild().asString();
          this.environment = "Codex 队列 " + VERSION + "\nIDE build: " + build + "\n隔离测试标记: " + System.getProperty("acp.diagnostics.isolated", "false") + "\n配置目录: " + PathManager.getConfigPath() + "\n缓存目录: " + PathManager.getSystemPath() + "\n插件目录: " + PathManager.getPluginsPath() + "\n日志目录: " + PathManager.getLogPath();
          this.timer=new Timer(2000,e->poll());timer.setCoalesce(true);
+         restoreQueue();
+         onDraftChanged(this::saveQueue);
+         notifications.addActionListener(e->saveQueue());
          mode.addActionListener(e->modeAction());end.addActionListener(e->confirmEnd());
          addTask.addActionListener(e->addOne());batch.addActionListener(e->previewBatch());
          up.addActionListener(e->editPending(-1));down.addActionListener(e->editPending(1));remove.addActionListener(e->editPending(0));
+         edit.addActionListener(e->editTask());
          detail.addActionListener(e->{var r=waiting.getSelectedValue();if(r!=null)showText("任务 #"+r.id(),queue.detail(r.id()),false);});
          diagnostics.addActionListener(e->showText("队列诊断 · "+VERSION,diagnosis(),true));
          copy.addActionListener(e->{CopyPasteManager.getInstance().setContents(new StringSelection(diagnosis()));notifyUser("诊断已复制。");});
          history.addActionListener(e->{StringBuilder out=new StringBuilder();for(var r:queue.rows())out.append("#").append(r.id()).append("  ").append(r.phase()).append("\n").append(queue.detail(r.id())).append("\n\n");showText("本轮任务",out.isEmpty()?"本轮还没有任务。":out.toString(),false);});
          refreshTasks();
+      }
+
+      private void restoreQueue() {
+         try {
+            QueueSnapshot saved = project.getService(QueueWorkspaceState.class).getState();
+            queue = SerialQueueState.restore(saved);
+            restoreDraft(saved.draft, QueueSnapshot.paths(saved.draftFiles));
+            notifications.setSelected(saved.notificationsEnabled);
+            notificationState = new QueueNotificationState(queue);
+            if (queue.size() > 0 || !input.getText().isEmpty() || !draftFiles().isEmpty()) {
+               notifyUser("已恢复 " + queue.pendingCount() + " 个等待项和草稿，需重新确认会话后启用。"
+                     + (queue.uncertainCount() == 0 ? "" : "另有 " + queue.uncertainCount() + " 个任务结果待核对，见“更多 → 查看本轮任务”；不会自动重发。"));
+               record("QUEUE_RESTORED | pending=" + queue.pendingCount() + " | uncertain=" + queue.uncertainCount());
+            }
+         } catch (RuntimeException | LinkageError error) {
+            persistenceWritable = false;
+            notifyUser("已保存的队列无法恢复，原记录已保留，本轮保存已停用。可在“更多 → 结束本轮”清空记录后重新开始。");
+            record("QUEUE_RESTORE_FAILED | type=" + safe(error.getClass().getName()));
+         }
+      }
+
+      private synchronized void saveQueue() {
+         if (!persistenceWritable || disposed || project.isDisposed()) return;
+         try {
+            // Worker-side invocation checkpoints use the last EDT draft. Reading its document here
+            // would invert the panel/document locks while a document listener waits for this panel.
+            if (SwingUtilities.isEventDispatchThread()) {
+               savedDraft = input.getText();
+               savedDraftFiles = draftFiles();
+               savedNotificationsEnabled = notifications.isSelected();
+               end.setEnabled(!previewing && (access.enabled() || queue.size() > 0 || !savedDraft.isEmpty() || !savedDraftFiles.isEmpty()));
+            }
+            project.getService(QueueWorkspaceState.class).update(queue.snapshot(savedDraft, savedDraftFiles, savedNotificationsEnabled));
+         } catch (RuntimeException | LinkageError error) {
+            persistenceWritable = false;
+            record("QUEUE_SAVE_FAILED | type=" + safe(error.getClass().getName()));
+            if (SwingUtilities.isEventDispatchThread()) notifyUser("本地保存失败，请保留任务内容；可在诊断中查看异常类型。");
+         }
+      }
+
+      private void showNotification(QueueNotificationState.Notice notice) {
+         if (!notifications.isSelected() || endingRound || disposed || project.isDisposed()) return;
+         try {
+            new Notification(NOTIFICATION_GROUP, notice.title(), notice.message(),
+                  notice.error() ? NotificationType.WARNING : NotificationType.INFORMATION)
+                  .addAction(NotificationAction.createSimpleExpiring("查看队列", () -> QuickAddAction.openPanel(project, panel -> {})))
+                  .notify(project);
+         } catch (RuntimeException | LinkageError error) {
+            record("NOTIFICATION_FAILED | type=" + safe(error.getClass().getName()));
+         }
       }
 
       private String diagnosis(){return environment+"\n\n"+hostSnapshot+"\n"+pinSummary()+"\n\n"+queue.summary()+"\n\n观察事件（本机接收时间）:\n"+observation.text();}
@@ -215,7 +279,8 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             queue.bindBeforeStart(ticket.id(),before.status());
             String title=roomTitle==null?"原生 Codex 会话":roomTitle;
             Object[] keys={"启用自动发送","暂不开启"};
-            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。","在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
+            String recovery=queue.uncertainCount()==0?"":"\n\n恢复记录中有 "+queue.uncertainCount()+" 个已发出任务结果待核对，不会自动重发。请先核对原生会话记录。";
+            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
             if(answer!=0){notifyUser("未启用，暂存的任务已保留。");return;}
             if(disposed||project.isDisposed())return;
             var after=readGuard(true);why=ticket.refusal(project.getBasePath(),WindowManager.getInstance().getFrame(project),binding,listenedManager,after,previewLostWindow||currentFocus()==SerialQueueState.Focus.UNBOUND_WINDOW);
@@ -239,11 +304,15 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          if(err!=null)record("LISTENER_CLEANUP_FAILED | "+safe(err));
       }
       private synchronized void confirmEnd(){
-         if(previewing||!access.enabled())return;Object[] opts={"结束本轮","返回"};
+         if(previewing)return;Object[] opts={"结束本轮","返回"};
          if(queue.running()&&!queue.paused()){queue.pause();activeDispatch=queue.current();record("QUEUE_PAUSED | 等待结束本轮确认");refreshTasks();}
-         if(JOptionPane.showOptionDialog(this,"当前有 "+queue.pendingCount()+" 个等待项。结束本轮会清空列表和输入草稿；已送出的原生任务继续运行。\n选择返回会保留草稿和列表，后续任务不会自动恢复发送。","结束本轮？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,opts,opts[1])!=0)return;
+         if(JOptionPane.showOptionDialog(this,"当前有 "+queue.pendingCount()+" 个等待项。结束本轮会清空已保存的队列、列表和输入草稿；已送出的原生任务继续运行。\n选择返回会保留草稿和列表，后续任务不会自动恢复发送。","结束本轮？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,opts,opts[1])!=0)return;
          input.setText("");clearDraftFiles();
-         invalidateSubmission("用户结束本轮");releaseWatch();queue=new SerialQueueState(new AtomicBoolean());sessionPin=new SessionPinState();activeDispatch=null;invocationTime=0;waitNoticeShown=false;haltRecorded=false;roomTitle=null;lastStatus=null;hostSnapshot="本轮已结束。";record("PROJECT_ENDED");notifyUser("已结束本轮。");refreshTasks();
+         endingRound=true;
+         try {
+            invalidateSubmission("用户结束本轮");releaseWatch();queue=new SerialQueueState(new AtomicBoolean());notificationState=new QueueNotificationState(queue);persistenceWritable=true;sessionPin=new SessionPinState();activeDispatch=null;invocationTime=0;waitNoticeShown=false;haltRecorded=false;roomTitle=null;lastStatus=null;hostSnapshot="本轮已结束。";record("PROJECT_ENDED");notifyUser("已结束本轮，已保存的队列已清空。");
+         } finally { endingRound=false; }
+         refreshTasks();
       }
       private void previewBatch() {
          String var1 = this.input.getText();
@@ -559,7 +628,39 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          if(halted&&a!=null)body="已停止关联，请核对原生任务";current.setText(body.length()>64?body.substring(0,64)+"…":body);current.setToolTipText(a==null?null:"完整内容见 更多 → 查看本轮任务");
          String help=!ProjectRunAccess.BUILD.equals(build)?"此 IDE build 不受支持。":halted?"已停止发送。原因："+Objects.toString(queue.haltReason(),"观察已停止"):queue.windowHold()?"切窗已暂停。回到原窗口后点“恢复发送”。":running?(queue.paused()?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。 "):"可先暂存任务；启用前不会发送。";hint.setText(help);hint.setToolTipText(help);
          setCompose(!disposed&&!halted&&!previewing,queue.size()<SerialQueueState.MAX_TASKS);
-         setBatchAllowed(!disposed&&!previewing&&queue.canStageBatch());end.setEnabled(access.enabled()&&!previewing);history.setEnabled(queue.size()>0);
+         setBatchAllowed(!disposed&&!previewing&&queue.canStageBatch());end.setEnabled(!disposed&&!previewing&&(access.enabled()||queue.size()>0||!input.getText().isEmpty()||!draftFiles().isEmpty()||!persistenceWritable));history.setEnabled(queue.size()>0);
+         saveQueue();
+         var notice=notificationState.poll(queue);if(notice!=null&&!previewing)showNotification(notice);
+      }
+
+      private synchronized void editTask() {
+         if (!localEditAllowed()) return;
+         var selected = waiting.getSelectedValue();
+         if (selected == null) return;
+         var task = queue.editable(selected.id());
+         if (task == null) return;
+         if (queue.running() && !queue.paused()) {
+            queue.pause();
+            activeDispatch = queue.current();
+            record("QUEUE_PAUSED | 编辑等待项");
+            notifyUser("编辑已暂停后续发送。保存或取消后，可点“恢复发送”继续。");
+         }
+         refreshTasks();
+         var editor = new TaskEditorPanel(task, chooserRoot);
+         SwingUtilities.invokeLater(() -> editor.instruction.requestFocusInWindow());
+         Object[] options = {"保存修改", "取消"};
+         while (JOptionPane.showOptionDialog(this, editor, "编辑任务 #" + task.id(), JOptionPane.DEFAULT_OPTION,
+               JOptionPane.PLAIN_MESSAGE, null, options, options[0]) == 0) {
+            if (!localEditAllowed()) {
+               notifyUser("队列状态已改变，未保存修改；请核对原生任务。");
+               return;
+            }
+            String refusal = queue.update(task.id(), editor.instruction.getText(), editor.files());
+            if (refusal != null) { editor.notice(refusal); continue; }
+            record("QUEUE_EDIT | task=#" + task.id() + " | operation=update");
+            refreshTasks();
+            return;
+         }
       }
 
       private synchronized void editPending(int var1) {
@@ -614,6 +715,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
                         if (finalFocus == SerialQueueState.Focus.BOUND && this.binding == var2 && var6 == null && this.queue.invoked(var1)) {
                            this.invocationTime = System.nanoTime();
                            this.waitNoticeShown = false;
+                           this.saveQueue();
                            return TaskFiles.submit(var4,var1,var3x);
                         } else {
                            throw new IllegalStateException("Final submission guard refused");
@@ -633,6 +735,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
                            if ("missing_files".equals(var6.kind())) {
                               if(this.queue.holdUnavailableFiles(var1)){
                                  this.activeDispatch=this.queue.current();this.record("QUEUE_FILE_HOLD | task=#"+var1.id()+" | API 未调用");this.notifyUser(TaskFiles.UNAVAILABLE);
+                                 this.showNotification(new QueueNotificationState.Notice(true,"Codex 队列已暂停",TaskFiles.UNAVAILABLE));
                               }
                            } else if ("exception".equals(var6.kind())) {
                               this.queue.apiOther(var1, "异常类型=" + var6.detail() + "（不重试）");
@@ -686,6 +789,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
 
       public synchronized void dispose() {
          if (!this.disposed) {
+            this.saveQueue();
             this.disposed = true;
             KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("activeWindow", this.windowWatcher);
             this.access.disable(); this.projectFrame = null;

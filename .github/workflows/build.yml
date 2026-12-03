@@ -1,0 +1,86 @@
+name: Build plugin
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: ubuntu-24.04
+          - platform: Windows
+            runner: windows-2025
+          - platform: macOS
+            runner: macos-15
+    env:
+      PYTHONUTF8: "1"
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Select SDK directory
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              output.write(f"ANDROID_STUDIO_HOME={Path(os.environ['RUNNER_TEMP']) / 'Android Studio SDK'}\n")
+          PY
+      - name: Check SDK preparation
+        run: python -m unittest discover -s ci -p 'test_*.py' -v
+      - name: Cache pinned build SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.ANDROID_STUDIO_HOME }}
+          key: studio-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/android-studio.json', 'ci/prepare_sdk.py') }}
+      - name: Prepare and validate Android Studio SDK
+        run: python ci/prepare_sdk.py --destination "$ANDROID_STUDIO_HOME"
+      - name: Compile, test and package
+        if: runner.os != 'Windows'
+        run: ./build.sh --ide-home "$ANDROID_STUDIO_HOME" --headless 2>&1 | tee build-ci.log
+      - name: Compile, test and package (PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1 -IdeHome $env:ANDROID_STUDIO_HOME -Headless *>&1 | Tee-Object -FilePath build-ci.log
+      - name: Upload installable plugin and test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codex-queue-${{ matrix.platform }}-${{ runner.arch }}
+          path: |
+            build/*/acp-session-diagnostics-*.zip
+            build/*/acp-session-diagnostics-*.zip.sha256
+            build/*/build-result.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build log and layout previews
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-log-${{ matrix.platform }}-${{ runner.arch }}
+          path: |
+            build-ci.log
+            build/*/preview/*.png
+          if-no-files-found: ignore
+          retention-days: 7

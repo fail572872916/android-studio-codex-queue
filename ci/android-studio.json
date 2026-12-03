@@ -1,0 +1,23 @@
+{
+  "build": "AI-262.10968.63.2623.17021952",
+  "version": "2026.2.3.5",
+  "source": "https://jb.gg/android-studio-releases-list.xml",
+  "archives": {
+    "linux-x86_64": {
+      "url": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.3.5/android-studio-rabbit3-rc2-linux.tar.gz",
+      "sha256": "753da90b17c39f2e9062605b6dd9cfc8ce97172db293d28b8c4b71144b763f01"
+    },
+    "windows-x86_64": {
+      "url": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.3.5/android-studio-rabbit3-rc2-windows.zip",
+      "sha256": "c0c5c3face3e7302c6026a9594a4d0d56fd408929e293ef623a4a1490b947d3e"
+    },
+    "darwin-arm64": {
+      "url": "https://edgedl.me.gvt1.com/android/studio/install/2026.2.3.5/android-studio-rabbit3-rc2-mac_arm.dmg",
+      "sha256": "98c95bbcabd33d160174775314becccb7bbe60c964e78bbbf16450bd61265924"
+    },
+    "darwin-x86_64": {
+      "url": "https://edgedl.me.gvt1.com/android/studio/install/2026.2.3.5/android-studio-rabbit3-rc2-mac.dmg",
+      "sha256": "f1a0b0852ca57eaf661770ef8dfe77ee4e514962c1ddeaa19a665916de64b8e7"
+    }
+  }
+}

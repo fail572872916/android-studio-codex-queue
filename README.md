@@ -1,6 +1,6 @@
 # Codex Queue for Android Studio
 
-在 Android Studio 里用 Codex 时，可以趁上一条任务还在执行，把后面的任务和附件排好。队列会把任务依次发到**同一个原生 Codex ACP 会话**。回复、工具调用和审批都在 Android Studio 原来的 Agent 窗口里。
+在 Android Studio 里用 Codex 时，可以趁上一条任务还在执行，把后面的任务和附件排好。队列会把任务依次发到**同一个原生 Codex ACP 会话**。回复、工具调用和审批都在 Android Studio 原来的 Agent 窗口里。支持本地恢复队列与草稿、编辑等待项，以及完成和异常通知。
 
 *Queue tasks with files and instructions, then run them one at a time in the same native Codex ACP session in Android Studio.*
 
@@ -12,16 +12,16 @@
 
 | 项目 | 当前范围 |
 | --- | --- |
-| 插件版本 | `0.5.0-rc8`（候选版，中文界面） |
-| IDE | Windows 64 位，Android Studio Rabbit 3 · 2026.2.3 RC 2 |
+| 插件版本 | `0.6.0-dev1`（开发版，中文界面） |
+| IDE | Android Studio Rabbit 3 · 2026.2.3 RC 2 |
 | 完整 build | `AI-262.10968.63.2623.17021952`（可在 **Help → About** 核对） |
 | Agent | 已在 Android Studio 原生 Agent 窗口配置好的 `codex-acp`；开发环境版本为 `2.12.1` |
 
-插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。rc8 已通过 Windows 本地构建和 14 组测试，尚未在 IDE 内完成该版本的加载及端到端验收。此前 rc6 在 Windows 隔离 IDE 中验证过附件、执行中追加任务和切窗恢复。macOS 尚未实机验证。
+插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。构建入口支持 Windows、macOS 和 Linux。`0.6.0-dev1` 已在 macOS arm64 使用匹配 IDE 的 JBR 编译并通过 17 组测试，也已在隔离 IDE 中实测队列与草稿恢复、任务编辑、原生 Codex 串行发送、文件引用、附件缺失暂停及通知；具体结果与未覆盖项见[验收记录](docs/testing.md)。本版本的 Windows/Linux 构建仍需实机验收。此前 rc6 在 Windows 隔离 IDE 中验证过附件、执行中追加任务和切窗恢复。
 
 ## 安装
 
-1. 准备 `acp-session-diagnostics-0.5.0-rc8.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
+1. 准备 `acp-session-diagnostics-0.6.0-dev1.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
 2. 建议先用独立的 Android Studio 测试实例。打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择安装包，不用解压，按 IDE 提示应用。
 3. 打开项目和原生 Codex 会话，在右侧工具窗口栏点 **Codex 队列**。找不到入口时，按 **Ctrl+Shift+A** 搜索 **添加到 Codex 队列**。
 
@@ -31,32 +31,66 @@
 2. 按 **Ctrl+Enter** 或点 **加入队列**。说明和文件组成一项，普通 Enter 只换行。再加一条「根据上一步发现，列出需要补测的场景」。此时可以检查顺序；默认不会发送。
 3. 点 **启用队列…**，核对当前项目和目标会话，再确认 **启用自动发送**。第一条结束、原生会话持续就绪后，队列才会发第二条。执行中也可以继续追加。
 
-选中等待项可**上移、下移、移除或查看详情**。**暂停后续**会拦住还没有发出的任务，当前任务继续执行。若只想体验界面，到第 2 步即可。
+选中等待项可**上移、下移、编辑、移除或查看详情**，双击或按 Enter 可编辑。编辑保留原编号与顺序，说明和附件一起保存，不覆盖新建任务草稿。若队列已开启，编辑前会先暂停后续发送，保存或取消后需手动恢复。**暂停后续**不会中断当前原生任务。若只想体验界面，到第 2 步即可。
+
+## 恢复队列与通知
+
+- **保存位置：** 任务、执行顺序、草稿、附件路径及通知偏好保存在当前项目的 `.idea/workspace.xml`，跟随 IDE 保存工作区。记录包含任务正文和附件绝对路径，适合留在本机，不应提交到版本控制。
+- **恢复方式：** 重开项目并打开队列面板后，等待项和草稿会恢复，但不恢复会话绑定或自动发送权限。核对原生会话后，重新点 **启用队列…**。每轮最多保留 100 条任务，包含历史记录。
+- **已发送的任务：** 已完成项保留在历史；已调用原生提交入口、尚未确认完成的项显示为 **结果待核对（不会自动重发）**，不会放回等待队列。在 **更多… → 查看本轮任务…** 核对记录。异常退出可能恢复到 IDE 上次保存的状态，重新启用前仍需核对原生会话。
+- **清空记录：** **更多… → 结束本轮…** 会同时清空本地已保存的队列和草稿，已送出的原生任务继续执行。未启用发送时也可以清空暂存内容。
+- **通知：** 队列排空、异常停止或附件不可读时，通过 IDE 通知提醒，可点通知中的 **查看队列** 返回面板。**更多… → 完成与异常通知** 可关闭此插件的提醒；IDE 自身的通知设置仍然生效。通知只包含数量和状态，不含任务正文、文件路径或会话 ID。
 
 ## 使用边界
 
 - **会话和窗口：** 切到同一 IDE 的另一个项目窗口后，未发送的任务留在原队列；回到原窗口需手动点 **恢复发送**。队列不会自动换到另一条会话或重试结果不明的请求。
 - **附件：** 每条最多 8 个本地普通文件。支持文件选择器、项目树和粘贴资源管理器复制的文件。队列保存的是文件引用，等候期间修改文件会影响 Agent 读到的内容；发送前发现附件不可读会暂停。粘贴截图像素前需先将图片保存为文件。
-- **保存：** 队列只在内存中。关闭项目或 IDE 后不会恢复。**更多…** 中可查看本轮任务及诊断。若公开报告问题，请先遮盖诊断中的项目目录和会话标识。
+- **结果：** 完成通知表示观察到原生任务的执行流程结束，不代表业务验收通过。**更多…** 中可查看本轮任务及诊断。若公开报告问题，请先遮盖诊断中的项目目录和会话标识。
 
 ## 从源码构建
 
-在有桌面会话的 Windows 上，从仓库根目录运行 PowerShell。把示例路径替换为**上述 build 的 Android Studio 安装目录**（其中应有 `product-info.json`、`jbr` 和 `plugins`）：
+准备 Python 3 和**上述完整 build 的 Android Studio 安装目录**。编译、测试和打包均使用 IDE 自带的 JBR、平台库和 Agent 插件，无需 Gradle 或另装 JDK。
+
+macOS 可以传 `.app` 路径，也可以传其 `Contents` 目录：
+
+```sh
+./build.sh --ide-home "$HOME/Applications/Android Studio.app"
+```
+
+Linux：
+
+```sh
+python3 build.py --ide-home /opt/android-studio
+```
+
+Windows PowerShell：
 
 ```powershell
 .\build.ps1 -IdeHome 'C:\Program Files\Android\Android Studio'
 ```
 
-也可以设置 `ANDROID_STUDIO_HOME` 后直接运行 `.\build.ps1`。脚本使用 IDE 自带的 JBR、平台库和 Agent 插件编译，无需另装 Gradle。它会运行 14 组测试，然后打印 `PLUGIN_ZIP=...`；该路径指向可安装的 ZIP。构建不需要登录 Codex，不启动 Android Studio，也不向 Agent 发送任务。
+所有平台都可以设置 `ANDROID_STUDIO_HOME`，或使用统一入口 `python3 build.py --ide-home ...`。macOS 还会尝试在 `~/Applications` 和 `/Applications` 中查找安装，Linux 会尝试 `/opt/android-studio` 和 `/usr/local/android-studio`。
+
+脚本自动发现测试，当前共 17 组，通过后打印 `PLUGIN_ZIP=...`。该路径指向可安装的 ZIP。默认包含真实 AWT 窗口归属测试，需要桌面会话；无显示器的构建环境可加 `--headless`（PowerShell 用 `-Headless`），输出会明确列出跳过的测试。构建不需要登录 Codex，不启动 Android Studio，也不向 Agent 发送任务。
+
+## 自动构建与下载
+
+GitHub Actions 的 **Build plugin** 工作流会在提交、Pull Request 和手动运行时，分别使用 Linux、Windows、macOS 构建。SDK 下载地址与 SHA-256 固定在 `ci/android-studio.json`，解包后还会核对完整 IDE build。每个平台使用自身 SDK 内的 JBR 编译和测试。
+
+在仓库的 **Actions → Build plugin → 某次成功运行 → Artifacts** 中下载 `codex-queue-平台-架构`，解开产物压缩包后，选择其中的 `acp-session-diagnostics-版本.zip` 安装。旁边的 `.zip.sha256` 可核对安装包，`build-result.json` 列出通过和跳过的测试。安装产物保留 14 天，日志与布局预览保留 7 天。
+
+CI 使用 `--headless` 运行 16 组插件测试，明确跳过需要真实窗口的 `WindowOwnerTest`；另有 6 个 SDK 准备测试（Windows 跳过 Unix tar 符号链接测试）。CI 验证编译、自动检查和打包，原生 Codex 发送仍需按[实机验收步骤](docs/testing.md)检查。SDK 准备脚本需要 Python 3.12+，工作流会自动安装；普通本地构建仍可使用原有 Python 3 环境。实现与维护说明见 [CI 说明](docs/ci.md)。
 
 ## 仓库结构
 
 | 路径 | 内容 |
 | --- | --- |
-| [`src/main/java`](src/main/java) | 工具窗口、草稿与附件、会话绑定和串行队列 |
+| [`src/main/java`](src/main/java) | 工具窗口、草稿与附件、会话绑定、串行队列、本地恢复及通知 |
 | [`src/main/resources`](src/main/resources) | 插件清单、IDE 动作和图标 |
-| [`src/test/java`](src/test/java) | 调度、会话和切窗保护、原生文件引用及面板测试 |
+| [`src/test/java`](src/test/java) | 调度、恢复与真实 XML 序列化、编辑、通知、切窗保护、原生文件引用及面板测试 |
 | [`docs/testing.md`](docs/testing.md) | 可在测试项目中复现的手动验收步骤 |
-| [`build.ps1`](build.ps1) | Windows 构建、测试和打包入口 |
+| [`.github/workflows/build.yml`](.github/workflows/build.yml) | Linux、Windows、macOS 构建与产物上传 |
+| [`ci`](ci) | 固定 SDK 下载信息、安全解包及准备脚本测试 |
+| [`build.py`](build.py) | 统一构建、测试和打包入口；`build.sh` / `build.ps1` 为平台包装脚本 |
 
 本项目为第三方插件，与 Google、JetBrains 和 OpenAI 无官方隶属关系。

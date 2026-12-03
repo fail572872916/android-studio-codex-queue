@@ -47,7 +47,7 @@ public final class PanelLayoutReview {
         Rectangle room=bounds(p.room,body),keys=bounds(p.shortcut,body),editor=bounds(p.input,body),files=bounds(p.attachments,body),attach=bounds(p.chooseFiles,body),submit=bounds(p.addTask,body),sender=bounds(p.mode,body),current=bounds(p.current,body),list=bounds(p.waiting,body);
         require(room.getMaxY()<=keys.y && keys.getMaxY()<=editor.y && editor.getMaxY()<=files.y && files.getMaxY()<=submit.y,"draft first, with its files below the instruction");
         require(attach.y==submit.y && attach.getMaxX()<submit.x && submit.getMaxY()<=sender.y && sender.getMaxY()<=current.y && current.getMaxY()<=list.y,"distinct file, enqueue, delivery and monitoring controls at "+w+" × "+h);
-        for(var b:new JButton[]{p.mode,p.more,p.chooseFiles,p.addTask,p.detail,p.up,p.down,p.remove}){
+        for(var b:new JButton[]{p.mode,p.more,p.chooseFiles,p.addTask,p.detail,p.edit,p.up,p.down,p.remove}){
             if(!b.isVisible()||b.getParent()==p.detail.getParent()&&!p.detail.getParent().isVisible())continue;
             var r=bounds(b,body);require(r.width>=b.getPreferredSize().width && r.x>=0 && r.x+r.width<=body.getWidth(),"clipped button: "+b.getText()+" at "+w+", "+r);
         }

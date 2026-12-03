@@ -4,6 +4,7 @@
 *.class
 *.jar
 *.zip
+__pycache__/
 
 # Local IDE state, test instances and diagnostics
 .idea/

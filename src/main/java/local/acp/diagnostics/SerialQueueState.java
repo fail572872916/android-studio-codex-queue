@@ -132,6 +132,76 @@ final class SerialQueueState {
       }
    }
 
+   record EditableTask(long id, String prompt, List<Path> files) {
+      EditableTask { files = List.copyOf(files); }
+   }
+
+   EditableTask editable(long id) {
+      Task task = findPending(id);
+      return task == null ? null : new EditableTask(task.id, task.prompt, task.files);
+   }
+
+   String update(long id, String prompt, List<Path> files) {
+      Task old = findPending(id);
+      if (halted || old == null) return "只能编辑尚未发送的等待项";
+      if (prompt == null || prompt.isBlank()) return "请输入任务内容";
+      if (prompt.length() > MAX_PROMPT) return "单条任务最多 16000 个字符";
+      if (files.size() > TaskFiles.MAX) return "每条任务最多可附 8 个文件";
+      Task replacement = new Task(id, prompt.strip(), files);
+      tasks.set(tasks.indexOf(old), replacement);
+      pending.set(pending.indexOf(old), replacement);
+      return null;
+   }
+
+   int completedCount() { return (int) tasks.stream().filter(t -> t.done).count(); }
+   int uncertainCount() { return (int) tasks.stream().filter(t -> t != active && !t.done && !pending.contains(t)).count(); }
+
+   QueueSnapshot snapshot(String draft, List<Path> draftFiles, boolean notificationsEnabled) {
+      var snapshot = new QueueSnapshot();
+      snapshot.sequence = sequence;
+      snapshot.draft = draft;
+      snapshot.draftFiles.addAll(draftFiles.stream().map(Path::toString).toList());
+      snapshot.notificationsEnabled = notificationsEnabled;
+      for (Task task : tasks) {
+         if (!pending.contains(task) && !(task == active && !task.invoked))
+            snapshot.tasks.add(new QueueSnapshot.Entry(task.id, task.prompt, task.files,
+                  task.done ? QueueSnapshot.COMPLETED : QueueSnapshot.UNCERTAIN));
+      }
+      if (active != null && !active.invoked)
+         snapshot.tasks.add(new QueueSnapshot.Entry(active.id, active.prompt, active.files, QueueSnapshot.PENDING));
+      for (Task task : pending)
+         snapshot.tasks.add(new QueueSnapshot.Entry(task.id, task.prompt, task.files, QueueSnapshot.PENDING));
+      return snapshot;
+   }
+
+   static SerialQueueState restore(QueueSnapshot snapshot) {
+      if (snapshot.format != QueueSnapshot.FORMAT) throw new IllegalArgumentException("队列记录版本不受支持");
+      if (snapshot.tasks == null || snapshot.tasks.size() > MAX_TASKS || snapshot.sequence < 0
+            || snapshot.sequence > Long.MAX_VALUE - MAX_TASKS) throw new IllegalArgumentException("任务记录无效");
+      QueueSnapshot.paths(snapshot.draftFiles);
+      var result = new SerialQueueState(new AtomicBoolean());
+      result.sequence = snapshot.sequence;
+      var ids = new java.util.HashSet<Long>();
+      for (var entry : snapshot.tasks) {
+         if (entry == null || entry.id <= 0 || entry.id > Long.MAX_VALUE - MAX_TASKS || !ids.add(entry.id)
+               || entry.prompt == null || entry.prompt.isBlank() || entry.prompt.length() > MAX_PROMPT)
+            throw new IllegalArgumentException("任务内容或编号无效");
+         Task task = new Task(entry.id, entry.prompt, QueueSnapshot.paths(entry.files));
+         result.tasks.add(task);
+         result.sequence = Math.max(result.sequence, entry.id);
+         if (QueueSnapshot.PENDING.equals(entry.disposition)) {
+            result.pending.add(task);
+         } else if (QueueSnapshot.COMPLETED.equals(entry.disposition)) {
+            task.done = true;
+            task.phase = "上次已完成（请核对原生结果）";
+         } else {
+            task.phase = "结果待核对（不会自动重发）";
+         }
+      }
+      result.paused = true;
+      return result;
+   }
+
    private void append(String var1) {
       append(var1,List.of());
    }
@@ -237,6 +307,7 @@ final class SerialQueueState {
       } else {
          this.target = var1.currentId();
          this.externalBusy = this.stagedBusy || "RUNNING".equals(var1.status());
+         this.paused = false;
          return null;
       }
    }
