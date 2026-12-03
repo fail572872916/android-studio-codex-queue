@@ -8,6 +8,8 @@
 
 预览使用插件的 Swing 面板和示例任务渲染，展示亮色和暗色两种状态。
 
+[文档目录](docs/README.md) · [版本变更日志](CHANGELOG.md) · [RC 说明](docs/releases/0.6.0-rc1.md) · [诊断与日志](docs/logging.md)
+
 ## 兼容性
 
 | 项目 | 当前范围 |
@@ -17,7 +19,7 @@
 | 完整 build | `AI-262.10968.63.2623.17021952`（可在 **Help → About** 核对） |
 | Agent | 已在 Android Studio 原生 Agent 窗口配置好的 `codex-acp`；开发环境版本为 `2.12.1` |
 
-插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。构建入口支持 Windows、macOS 和 Linux，三个平台的编译、16 组无界面插件测试和打包均已在 [GitHub Actions](https://github.com/fail572872916/android-studio-codex-queue/actions/workflows/build.yml) 通过。macOS arm64 本机另通过包含真实窗口检查的全部 17 组测试，并在隔离 IDE 中实测队列与草稿恢复、任务编辑、原生 Codex 串行发送、文件引用、附件缺失暂停、通知和同进程切窗保护。具体结果与服务商错误等限制见[验收记录](docs/testing.md)，本轮变化见 [RC 说明](docs/releases/0.6.0-rc1.md)。Windows/Linux 的原生 Agent 界面仍需实机验收。
+插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。构建入口支持 Windows、macOS 和 Linux，三个平台的编译、16 组无界面插件测试和打包均已在 [GitHub Actions](https://github.com/fail572872916/android-studio-codex-queue/actions/workflows/build.yml) 通过。macOS arm64 本机另通过包含真实窗口检查的全部 17 组测试，并在隔离 IDE 中实测队列与草稿恢复、任务编辑、原生 Codex 串行发送、文件引用、附件缺失暂停、通知和同进程切窗保护。具体结果与服务商错误等限制见[验收记录](docs/validation/2026-12-03.md)，本轮变化见 [RC 说明](docs/releases/0.6.0-rc1.md)。Windows/Linux 的原生 Agent 界面仍需实机验收。
 
 ## 安装
 
@@ -89,6 +91,10 @@ CI 使用 `--headless` 运行 16 组插件测试，明确跳过需要真实窗�
 | [`src/main/resources`](src/main/resources) | 插件清单、IDE 动作和图标 |
 | [`src/test/java`](src/test/java) | 调度、恢复与真实 XML 序列化、编辑、通知、切窗保护、原生文件引用及面板测试 |
 | [`docs/testing.md`](docs/testing.md) | 可在测试项目中复现的手动验收步骤 |
+| [`docs/validation`](docs/validation) | 按日期保留的实机验收与 CI 验证记录 |
+| [`docs/logging.md`](docs/logging.md) | 队列诊断入口、事件含义、日志保留与问题排查 |
+| [`docs/releases`](docs/releases) | 各版本的安装、功能和限制说明 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 按版本整理的用户可见变更 |
 | [`.github/workflows/build.yml`](.github/workflows/build.yml) | Linux、Windows、macOS 构建与产物上传 |
 | [`ci`](ci) | 固定 SDK 下载信息、安全解包及准备脚本测试 |
 | [`build.py`](build.py) | 统一构建、测试和打包入口；`build.sh` / `build.ps1` 为平台包装脚本 |

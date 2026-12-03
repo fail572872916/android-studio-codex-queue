@@ -1,5 +1,7 @@
 # 多平台构建
 
+[文档目录](README.md) · [测试步骤](testing.md) · [诊断与日志](logging.md)
+
 工作流：[Build plugin](../.github/workflows/build.yml)。触发条件为 push、pull_request 和 workflow_dispatch。三个平台独立运行，一个失败不会取消其他平台的结果；同一分支的新提交会取消旧运行。
 
 ## 固定 SDK
@@ -42,3 +44,9 @@ python3 build.py --ide-home '/path/to/Android Studio SDK' --headless
 已有目录会先验证；若版本不符则报错，不覆盖原有内容。脚本会拒绝 SHA-256 不符的下载以及越界的归档路径。普通源码构建不需要执行 SDK 下载脚本。
 
 工作流权限仅为 `contents: read`，第三方 Actions 固定到提交 SHA。工作流不会发布 Release 或上传插件市场；RC 的版本命名、发布说明和界面验收需单独确认。
+
+## 版本 tag
+
+候选版本使用带注释的 `v版本号` tag，当前为 `v0.6.0-rc1`，与插件清单中的 `0.6.0-rc1` 对应。tag 应指向包含变更日志、版本说明和验收记录的版本提交。
+
+当前 push 触发条件同时覆盖分支与 tag。分别推送二者时，Actions 会各自产生一次运行；核对产物时应确认提交哈希和 `build-result.json` 中的版本。创建 tag 不会自动创建 GitHub Release。
