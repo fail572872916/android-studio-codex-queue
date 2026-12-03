@@ -21,7 +21,7 @@
 
 插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。`0.6.0-rc2` 补入 rc9 分支的 Built-in Agent 支持；`0.6.0-rc1` 仍仅支持 Codex ACP。启用时同时锁定会话和 Agent，切换任一项都会停止后续发送并保留等待项。
 
-本机 macOS arm64 全部 18 组检查通过，恢复、编辑和通知用例分别覆盖两种 Agent 身份；隔离 IDE 已验证 Built-in 启用及切换停发，并用两条真实 Codex 任务验证串行发送、正确回复和单次提交。用户反馈的 [Windows 实测](docs/validation/2026-12-03-rc2-windows.md)也已确认 rc2 的 Built-in **文本队列**支持执行中追加、完成后自动发送，且两轮均无重复提交；复测回复正确，首轮回复不符合预期的记录也予以保留。macOS Built-in 的真实发送、Windows 附件及构建任务等范围仍待验证。完整范围见 [rc2 验证记录](docs/validation/2026-12-03-rc2.md)和 [RC 说明](docs/releases/0.6.0-rc2.md)。
+本机 macOS arm64 全部 18 组检查通过，恢复、编辑和通知用例分别覆盖两种 Agent 身份。隔离 IDE 的真实 Codex 回归与 [Mac Built-in 实测](docs/validation/2026-12-03-rc2-macos-built-in.md)均验证了正确回复和单次提交；Built-in 中 B 在 A 运行时入队，在 A 结束并回到 READY 的 `3.995` 秒后自动发送。用户反馈的 [Windows 实测](docs/validation/2026-12-03-rc2-windows.md)也已确认 Built-in 文本队列支持运行中追加、串行发送且无重复提交；复测回复正确，首轮回复不符合预期的记录也予以保留。Built-in 的附件、构建任务等范围仍待验证。完整范围见 [rc2 验证记录](docs/validation/2026-12-03-rc2.md)和 [RC 说明](docs/releases/0.6.0-rc2.md)。
 
 ## 安装
 
