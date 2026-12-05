@@ -15,6 +15,7 @@
 - rc2 在同一隔离 IDE 实测两条 Codex 任务，正确回复各出现一次；B 在 A 结束且 READY 持续两秒后派发，无重复提交。
 - 补录用户反馈的 Windows Built-in 文本队列实测：两轮均支持 A 运行时加入 B、A 完成后自动发送 B，每项各提交一次。复测在 READY 后 `2.001` 秒派发 B，依次回复 `ORANGE_A`、`BLUE_B`；首轮回复 `No tools.` 未达到标记预期，原记录保留。此结果不扩展到其他平台、Agent 或构建任务。
 - Mac Built-in 使用 `auto/gpt-6-sol` 完成原生聊天与运行中追加实测：A 执行 `/bin/sleep 25` 时加入 B，A 结束并回到 READY 的 `3.995` 秒后自动派发 B；原生回复依次为 `ORANGE_A`、`BLUE_B`，各提交一次，最终等待项为 0。
+- 2026-12-05 补测全新 Mac 项目的 Built-in 两份文本附件（含中文文件名）与同会话上下文。更换文件随机标记后，A 重新读取正确，B 无工具调用仍正确继承新结果；运行中追加的 B 在 READY 后 `2.002` 秒发送，每项各提交一次。详见[附件验收](docs/validation/2026-12-05-rc2-built-in-attachments.md)。
 
 [完整版本说明](docs/releases/0.6.0-rc2.md) · [验证及限制](docs/validation/2026-12-03-rc2.md) · [Mac Built-in 验收](docs/validation/2026-12-03-rc2-macos-built-in.md) · [Windows Built-in 文本队列验收](docs/validation/2026-12-03-rc2-windows.md)
 

@@ -8,6 +8,7 @@
 | 复现验收用例 | [测试步骤](testing.md) |
 | 查看本次兼容修复的验证及限制 | [rc2 验证记录](validation/2026-12-03-rc2.md) |
 | 查看本机 rc2 Mac Built-in 运行中追加与原生回复实测 | [Mac Built-in 验收记录](validation/2026-12-03-rc2-macos-built-in.md) |
+| 查看全新项目的 Built-in 文本附件与上下文衔接 | [Mac 附件验收记录](validation/2026-12-05-rc2-built-in-attachments.md) |
 | 查看用户反馈的 rc2 Windows Built-in 文本排队实测 | [Windows 验收记录](validation/2026-12-03-rc2-windows.md) |
 | 查看此前 0.6 功能的验收结果 | [rc1 验收记录](validation/2026-12-03.md) |
 | 查看 rc9 分支已有的 Windows Built-in 证据 | [rc9 历史事件日志](validation/rc9-built-in.md) |
