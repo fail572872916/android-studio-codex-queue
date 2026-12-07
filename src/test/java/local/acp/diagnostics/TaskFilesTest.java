@@ -12,9 +12,11 @@ import com.intellij.openapi.project.Project;
 import kotlin.Pair;
 import kotlin.coroutines.*;
 import javax.swing.*;
+import javax.imageio.ImageIO;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.datatransfer.*;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.*;
 import java.nio.file.*;
 import java.util.*;
@@ -71,6 +73,50 @@ public final class TaskFilesTest {
         check(q.detail(1).contains(PROMPT)&&paths.stream().allMatch(p->q.detail(1).contains(p.toString()))&&!q.detail(2).contains("附件"),"only first task detail includes full paths");
         check(!q.summary().contains(paths.get(0).getFileName().toString())&&!q.summary().contains(PROMPT),"diagnostics redact description and attachments");
     }
+    static Transferable screenshot(BufferedImage pixels) {
+        return new Transferable() {
+            public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[]{DataFlavor.imageFlavor}; }
+            public boolean isDataFlavorSupported(DataFlavor flavor) { return DataFlavor.imageFlavor.equals(flavor); }
+            public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
+                if (!isDataFlavorSupported(flavor)) throw new UnsupportedFlavorException(flavor);
+                return pixels;
+            }
+        };
+    }
+    static void clipboardImages(Path directory, List<Path> files) throws Exception {
+        var pixels = new BufferedImage(12, 9, BufferedImage.TYPE_INT_ARGB);
+        int original = 0x80C715BC;
+        pixels.setRGB(6, 4, original);
+        var image = screenshot(pixels);
+        var queue = new SerialQueueState(new AtomicBoolean());
+        var view = new QueuePanelView();
+        view.clipboardDirectory = directory;
+        view.setCompose(true, true);
+        view.input.setText(PROMPT);
+        var handler = view.input.getTransferHandler();
+        var support = new TransferHandler.TransferSupport(view.input, image);
+        check(handler.canImport(support) && handler.importData(support), "image-only clipboard is accepted by the new-task composer");
+        Path first = view.draftFiles().getFirst();
+        check(view.input.getText().equals(PROMPT) && queue.size() == 0 && view.stageDraft(queue) == null,
+                "pasting an image preserves the instruction and only enqueues on request");
+
+        pixels.setRGB(6, 4, 0xFF227788);
+        var restored = SerialQueueState.restore(queue.snapshot("", List.of(), true, true));
+        var editor = new TaskEditorPanel(restored.editable(1), directory.getParent(), directory);
+        check(editor.instruction.getTransferHandler().importData(editor.instruction, image), "editing a waiting task accepts clipboard image via Swing paste");
+        Path second = editor.files().getLast();
+        check(!first.equals(second) && ImageIO.read(first.toFile()).getRGB(6, 4) == original &&
+                ImageIO.read(second.toFile()).getRGB(6, 4) == 0xFF227788,
+                "separate pastes preserve each original pixel snapshot, including alpha, after queue restore");
+        check(restored.update(1, editor.instruction.getText(), editor.files()) == null &&
+                restored.editable(1).files().equals(List.of(first, second)), "saving the edit keeps both PNG attachments on the original task");
+        check(view.addFiles(files) && !handler.importData(view.input, image) && view.draftFiles().equals(files),
+                "a ninth attachment is rejected without changing the draft");
+        try (var cached = Files.list(directory)) {
+            check(cached.count() == 2, "a rejected paste leaves no extra cached file");
+        }
+        sdkPayload(restored.editable(1).files());
+    }
     static void sdkPayload(List<Path> paths)throws Exception{
         // Real host reference formatter and real ACP block encoder; no IDE window, Agent or network.
         Project project=proxy(Project.class,(p,m,a)->{
@@ -110,6 +156,18 @@ public final class TaskFilesTest {
             var paths=List.copyOf(created.subList(0,2));var max=TaskFiles.merge(List.of(),created.subList(0,8));try{TaskFiles.merge(max,created.subList(8,9));throw new AssertionError("over limit accepted");}catch(IllegalArgumentException expected){check(max.size()==8,"ninth file cannot alter selection");}
             var same=new ArrayList<Path>();try{for(String parent:List.of("main","test")){Path folder=Files.createDirectory(dir.resolve(parent));same.add(folder);same.add(Files.writeString(folder.resolve("Main.kt"),"fixture"));}var longFile=Files.writeString(dir.resolve("a-very-long-filename-that-will-not-fit-in-a-narrow-tool-window.txt"),"fixture");same.add(longFile);var eight=new ArrayList<Path>(List.of(same.get(1),same.get(3)));eight.addAll(created.subList(0,5));eight.add(longFile);SwingUtilities.invokeAndWait(()->overflow(eight));}finally{for(int i=same.size()-1;i>=0;i--)Files.deleteIfExists(same.get(i));}
             var q=new SerialQueueState(new AtomicBoolean());SwingUtilities.invokeAndWait(()->composer(paths,q));dispatch(paths,q);sdkPayload(paths);
+            Path clipboard = Files.createDirectory(dir.resolve("clipboard"));
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    try { clipboardImages(clipboard, max); }
+                    catch (Exception error) { throw new AssertionError(error); }
+                });
+            } finally {
+                try (var cached = Files.list(clipboard)) {
+                    for (var image : cached.toList()) Files.deleteIfExists(image);
+                }
+                Files.delete(clipboard);
+            }
             System.out.println("TaskFilesTest: "+checks+" checks passed (composer, queue, native reference and ACP encoding)");
         }finally{for(var p:created)Files.deleteIfExists(p);Files.deleteIfExists(dir);}
     }

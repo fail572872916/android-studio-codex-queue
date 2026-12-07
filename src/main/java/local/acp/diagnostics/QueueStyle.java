@@ -8,7 +8,7 @@ import javax.swing.border.EmptyBorder;
 /** Small visual vocabulary for the native tool window. Colors are resolved at paint time. */
 final class QueueStyle {
     enum Mark implements Icon {
-        CONTROLS, CURRENT, LIST, DRAFT;
+        CONTROLS, CURRENT, LIST, DRAFT, STATS;
         public int getIconWidth(){return 16;}
         public int getIconHeight(){return 16;}
         public void paintIcon(Component c, Graphics g, int x, int y){
@@ -19,6 +19,7 @@ final class QueueStyle {
                 switch(this){
                     case CONTROLS -> {p.drawLine(2,5,6,5);p.drawOval(6,3,4,4);p.drawLine(10,5,14,5);p.drawLine(2,11,4,11);p.drawOval(4,9,4,4);p.drawLine(8,11,14,11);}
                     case CURRENT -> {var path=new Path2D.Float();path.moveTo(4,2.5);path.lineTo(13,8);path.lineTo(4,13.5);path.closePath();p.draw(path);}
+                    case STATS -> {p.drawLine(2,13,14,13);p.drawLine(4,10,4,7);p.drawLine(8,10,8,3);p.drawLine(12,10,12,5);}
                     case LIST -> {for(int i:new int[]{4,8,12}){p.fill(new Ellipse2D.Float(1.5f,i-1,2,2));p.drawLine(6,i,14,i);}}
                     case DRAFT -> {var path=new Path2D.Float();path.moveTo(3,9.5);path.lineTo(10.5,2);path.lineTo(14,5.5);path.lineTo(6.5,13);path.lineTo(2,14);path.closePath();p.draw(path);p.drawLine(9,4,12,7);}
                 }
@@ -27,7 +28,7 @@ final class QueueStyle {
     }
 
     enum Delivery { OFF("未启用", "Label.foreground"), ON("已开启", "Component.successFocusColor"),
-        PAUSED("后续已暂停", "Component.warningFocusColor"), STOPPED("本轮已停止", "Component.errorFocusColor");
+        WINDOW_WAIT("等待自动续发", "Component.warningFocusColor"), PAUSED("后续已暂停", "Component.warningFocusColor"), STOPPED("本轮已停止", "Component.errorFocusColor");
         final String label,tone;
         Delivery(String label,String tone){this.label=label;this.tone=tone;}
     }

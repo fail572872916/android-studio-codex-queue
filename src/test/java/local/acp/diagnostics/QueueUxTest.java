@@ -42,8 +42,8 @@ public final class QueueUxTest {
         q.add("B");check(q.takeNext(busy,3*T,BOUND)==null && q.pendingCount()==1,"running A accepts B without sending it");
         check(q.noteFocus(UNBOUND_WINDOW) && q.current()==a,"switch preserves A");q.finished(a,ID,false);
         q.takeNext(ready,4*T,UNBOUND_WINDOW);check(q.takeNext(ready,5*T,UNBOUND_WINDOW)==null && q.current()==null && q.pendingCount()==1,"A completes while away");
-        check(q.takeNext(ready,8*T,BOUND)==null && q.paused(),"return alone does not send B");
-        check(q.resume(ready,BOUND)==null && q.takeNext(ready,9*T,BOUND)==null,"manual resume starts a fresh quiet interval");
+        check(q.takeNext(ready,8*T,BOUND)==null && !q.windowHold(),"verified return starts a fresh quiet interval");
+        check(q.takeNext(ready,9*T-1,BOUND)==null,"no immediate dispatch on return");
         var b=q.takeNext(ready,10*T,BOUND);check(b!=null && b.prompt().equals("B") && b.target().equals(ID) && q.invoked(b) && !q.invoked(b),"B invoked only once on original ID");
         q.apiSuccess(b,ID);q.started(b,ID);q.finished(b,ID,false);q.takeNext(ready,11*T);check(q.takeNext(ready,12*T)==null && q.current()==null && q.pendingCount()==0,"both tasks drained");
         q.add("C");var c=q.takeNext(ready,13*T);q.pause();check(!q.invoked(c) && q.takeNext(ready,15*T)==null && q.pendingCount()==1,"pause before stop confirmation returns unsent item, prevents dispatch while deciding");
@@ -66,6 +66,12 @@ public final class QueueUxTest {
         p.mode.setText("启用队列…");p.current.setText("当前没有队列任务执行");p.setSize(340,520);layout(p);
         check(p.room.getHeight()>0&&p.pendingTitle.getHeight()>0&&p.current.getHeight()>0&&p.input.getWidth()>90&&p.waiting.getWidth()>90,"key controls have space at side-panel width");
         check(p.history.getParent() instanceof JPopupMenu && p.copy.getParent()==p.history.getParent(),"history and diagnostic controls off the main surface");
+        p.notifications.setSelected(false);
+        check(!p.completionSound.isEnabled() && !p.previewSound.isEnabled(),"master mute also disables sound controls");
+        p.notifications.setSelected(true);
+        check(p.previewSound.isEnabled(),"preview is available without arming the queue");
+        p.completionSound.setSelected(false);
+        check(p.notifications.isSelected() && !p.previewSound.isEnabled(),"visual notifications can stay enabled without sound");
     }
     public static void main(String[] args) throws Exception{confirmation();liveAppend();SwingUtilities.invokeAndWait(QueueUxTest::panel);System.out.println("QueueUxTest: "+checks+" checks passed");}
 }

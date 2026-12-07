@@ -24,9 +24,11 @@ import com.intellij.notification.NotificationType;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.content.ContentFactory;
 import java.awt.KeyboardFocusManager;
+import java.awt.Toolkit;
 import java.awt.Window;
 import java.beans.PropertyChangeListener;
 import java.awt.datatransfer.StringSelection;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -43,7 +45,7 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.6.0-rc2";
+   static final String VERSION = "0.6.0-rc9";
    static final String NOTIFICATION_GROUP = "Codex Queue";
    private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
 
@@ -115,10 +117,12 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       private SerialQueueState queue = new SerialQueueState(new AtomicBoolean());
       private QueueNotificationState notificationState = new QueueNotificationState(queue);
       private boolean persistenceWritable = true;
+      private boolean reportNeedsSync = true;
       private boolean endingRound;
       private String savedDraft = "";
       private List<java.nio.file.Path> savedDraftFiles = List.of();
       private boolean savedNotificationsEnabled = true;
+      private boolean savedCompletionSoundEnabled = true;
       private final Timer timer;
       private final String build;
       private final String environment;
@@ -136,13 +140,16 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
 
       ProbePanel(Project var1) {
          this.project = var1;
-         if(var1.getBasePath()!=null) chooserRoot=java.nio.file.Path.of(var1.getBasePath());
+         if(var1.getBasePath()!=null) chooserRoot=Path.of(var1.getBasePath());
+         clipboardDirectory=Path.of(PathManager.getSystemPath(), "codex-queue", "clipboard", var1.getLocationHash());
          this.build = ApplicationInfo.getInstance().getBuild().asString();
          this.environment = "Codex 队列 " + VERSION + "\nIDE build: " + build + "\n隔离测试标记: " + System.getProperty("acp.diagnostics.isolated", "false") + "\n配置目录: " + PathManager.getConfigPath() + "\n缓存目录: " + PathManager.getSystemPath() + "\n插件目录: " + PathManager.getPluginsPath() + "\n日志目录: " + PathManager.getLogPath();
          this.timer=new Timer(2000,e->poll());timer.setCoalesce(true);
          restoreQueue();
          onDraftChanged(this::saveQueue);
          notifications.addActionListener(e->saveQueue());
+         completionSound.addActionListener(e->saveQueue());
+         previewSound.addActionListener(e->playCompletionSound());
          mode.addActionListener(e->modeAction());end.addActionListener(e->confirmEnd());
          addTask.addActionListener(e->addOne());batch.addActionListener(e->previewBatch());
          up.addActionListener(e->editPending(-1));down.addActionListener(e->editPending(1));remove.addActionListener(e->editPending(0));
@@ -150,8 +157,23 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          detail.addActionListener(e->{var r=waiting.getSelectedValue();if(r!=null)showText("任务 #"+r.id(),queue.detail(r.id()),false);});
          diagnostics.addActionListener(e->showText("队列诊断 · "+VERSION,diagnosis(),true));
          copy.addActionListener(e->{CopyPasteManager.getInstance().setContents(new StringSelection(diagnosis()));notifyUser("诊断已复制。");});
-         history.addActionListener(e->{StringBuilder out=new StringBuilder();for(var r:queue.rows())out.append("#").append(r.id()).append("  ").append(r.phase()).append("\n").append(queue.detail(r.id())).append("\n\n");showText("本轮任务",out.isEmpty()?"本轮还没有任务。":out.toString(),false);});
+         history.addActionListener(e->showText("本轮任务明细",queue.historyText(),false));
+         projectReport.addActionListener(e->new ReportPanel(project.getService(ProjectReportStore.class),reportTitles(),sessionPin.locked()?ReportSession.key(sessionPin.target()):null).open(this));
          refreshTasks();
+      }
+
+      private java.util.Map<String,String> reportTitles(){
+         var names=new java.util.HashMap<String,String>();
+         try {
+            var manager=project.getServiceIfCreated(ConversationManager.class);
+            if(manager!=null && manager.getConversationsState().getValue() instanceof ConversationsState.Loaded loaded){
+               for(var metadata:loaded.getConversations()){
+                  String id=metadata.getId(), title=ReportSession.cleanTitle(metadata.getTitle());
+                  if(id!=null&&!id.isBlank()&&!title.isEmpty()&&!title.contains(id))names.put(ReportSession.key(id),title);
+               }
+            }
+         }catch(RuntimeException | LinkageError unavailable){/* Session codes remain usable without native titles. */}
+         return names;
       }
 
       private void restoreQueue() {
@@ -160,6 +182,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             queue = SerialQueueState.restore(saved);
             restoreDraft(saved.draft, QueueSnapshot.paths(saved.draftFiles));
             notifications.setSelected(saved.notificationsEnabled);
+            completionSound.setSelected(saved.completionSoundEnabled);
             notificationState = new QueueNotificationState(queue);
             if (queue.size() > 0 || !input.getText().isEmpty() || !draftFiles().isEmpty()) {
                notifyUser("已恢复 " + queue.pendingCount() + " 个等待项和草稿，需重新确认会话后启用。"
@@ -182,9 +205,17 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
                savedDraft = input.getText();
                savedDraftFiles = draftFiles();
                savedNotificationsEnabled = notifications.isSelected();
+               savedCompletionSoundEnabled = completionSound.isSelected();
                end.setEnabled(!previewing && (access.enabled() || queue.size() > 0 || !savedDraft.isEmpty() || !savedDraftFiles.isEmpty()));
             }
-            project.getService(QueueWorkspaceState.class).update(queue.snapshot(savedDraft, savedDraftFiles, savedNotificationsEnabled));
+            var state=queue.snapshot(savedDraft, savedDraftFiles, savedNotificationsEnabled, savedCompletionSoundEnabled);
+            boolean changed=project.getService(QueueWorkspaceState.class).update(state);
+            if (changed || reportNeedsSync) {
+               try { project.getService(ProjectReportStore.class).observe(state); reportNeedsSync=false; }
+               catch (RuntimeException | LinkageError error) {
+                  record("REPORT_SAVE_FAILED | type=" + safe(error.getClass().getName())); reportNeedsSync=true;
+               }
+            }
          } catch (RuntimeException | LinkageError error) {
             persistenceWritable = false;
             record("QUEUE_SAVE_FAILED | type=" + safe(error.getClass().getName()));
@@ -193,7 +224,19 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       }
 
       private void showNotification(QueueNotificationState.Notice notice) {
-         if (!notifications.isSelected() || endingRound || disposed || project.isDisposed()) return;
+         if (endingRound || disposed || project.isDisposed()) return;
+         notice.deliver(notifications.isSelected(), completionSound.isSelected(), () -> showBalloon(notice), this::playCompletionSound);
+      }
+
+      private void playCompletionSound() {
+         try {
+            Toolkit.getDefaultToolkit().beep();
+         } catch (RuntimeException | java.awt.AWTError | LinkageError error) {
+            record("COMPLETION_SOUND_FAILED | type=" + safe(error.getClass().getName()));
+         }
+      }
+
+      private void showBalloon(QueueNotificationState.Notice notice) {
          try {
             new Notification(NOTIFICATION_GROUP, notice.title(), notice.message(),
                   notice.error() ? NotificationType.WARNING : NotificationType.INFORMATION)
@@ -251,7 +294,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       }
 
       private void recordFocusHold() {
-         this.record("WINDOW_HOLD | 活动窗口不属于已绑定项目窗口；已暂停后续发送，继续观察原会话。回到原窗口后可手动恢复。");
+         this.record("WINDOW_HOLD | 原窗口未处于前台，暂缓发送；继续观察当前任务。");
       }
 
       private synchronized void onWindowChanged(Window active) {
@@ -280,7 +323,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             String title=roomTitle==null?"当前原生会话":roomTitle;
             Object[] keys={"启用自动发送","暂不开启"};
             String recovery=queue.uncertainCount()==0?"":"\n\n恢复记录中有 "+queue.uncertainCount()+" 个已发出任务结果待核对，不会自动重发。请先核对原生会话记录。";
-            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\nAgent："+ticket.agent().label+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
+            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\nAgent："+ticket.agent().label+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n报表代号："+ReportSession.label(ReportSession.key(ticket.id()),null)+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
             if(answer!=0){notifyUser("未启用，暂存的任务已保留。");return;}
             if(disposed||project.isDisposed())return;
             var after=readGuard(true);why=ticket.refusal(project.getBasePath(),WindowManager.getInstance().getFrame(project),binding,listenedManager,after,previewLostWindow||currentFocus()==SerialQueueState.Focus.UNBOUND_WINDOW);
@@ -531,15 +574,16 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       }
 
       private void enqueue(Binding var1, SerialQueueState.Dispatch var2, String var3, boolean var4, boolean var5, String var6) {
+         long receivedAt = System.nanoTime();
          SwingUtilities.invokeLater(() -> {
             synchronized(this) {
                if (!this.disposed && this.binding == var1 && this.observation.accepts(var1.token(), var3, false)) {
                   if (var2 == null) {
                      this.queue.externalEvent(var3, var4, var5);
                   } else if (var4) {
-                     this.queue.started(var2, var3);
+                     this.queue.started(var2, var3, receivedAt);
                   } else {
-                     this.queue.finished(var2, var3, var5);
+                     this.queue.finished(var2, var3, var5, receivedAt);
                   }
 
                   this.record(var6 + " | conversation=" + DiagnosticToolWindowFactory.safe(var3) + " | task=" + (var2 == null ? "原生任务/未关联" : "#" + var2.id()));
@@ -620,14 +664,15 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       }
 
       private void refreshTasks(){
+         showStats(queue.stats());
          rows(queue.rows());boolean running=queue.running(), halted=queue.halted()||(access.enabled()&&!observation.isActive());
-         status.showDelivery(halted?QueueStyle.Delivery.STOPPED:running?(queue.paused()?QueueStyle.Delivery.PAUSED:QueueStyle.Delivery.ON):QueueStyle.Delivery.OFF);
+         status.showDelivery(halted?QueueStyle.Delivery.STOPPED:running?(queue.paused()?QueueStyle.Delivery.PAUSED:queue.windowHold()?QueueStyle.Delivery.WINDOW_WAIT:QueueStyle.Delivery.ON):QueueStyle.Delivery.OFF);
          boolean bound=access.enabled()||previewing;String session=roomTitle!=null?roomTitle:(sessionPin.target()==null?null:"会话 "+sessionPin.target().substring(0,Math.min(8,sessionPin.target().length())));
          String label=bound&&session!=null?session:project.getName();room.setText((bound&&session!=null?"会话：":"项目：")+(label.length()>32?label.substring(0,32)+"…":label));room.setToolTipText(label);
          mode.setText(halted?"结束本轮…":running?(queue.paused()?"恢复发送":"暂停后续"):"启用队列…");mode.setEnabled(!disposed&&!previewing&&ProjectRunAccess.BUILD.equals(build));
          var a=queue.current();String body=a!=null?a.prompt().strip().replaceAll("\\s+"," "):running&&"RUNNING".equals(lastStatus)?"原生会话中的当前任务":"当前没有队列任务执行";
          if(halted&&a!=null)body="已停止关联，请核对原生任务";current.setText(body.length()>64?body.substring(0,64)+"…":body);current.setToolTipText(a==null?null:"完整内容见 更多 → 查看本轮任务");
-         String help=!ProjectRunAccess.BUILD.equals(build)?"此 IDE build 不受支持。":halted?"已停止发送。原因："+Objects.toString(queue.haltReason(),"观察已停止"):queue.windowHold()?"切窗已暂停。回到原窗口后点“恢复发送”。":running?(queue.paused()?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。 "):"可先暂存任务；启用前不会发送。";hint.setText(help);hint.setToolTipText(help);
+         String help=!ProjectRunAccess.BUILD.equals(build)?"此 IDE build 不受支持。":halted?"已停止发送。原因："+Objects.toString(queue.haltReason(),"观察已停止"):queue.windowHold()?"回到原窗口后，原会话就绪会自动续发。":running?(queue.paused()?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。 "):"可先暂存任务；启用前不会发送。";hint.setText(help);hint.setToolTipText(help);
          setCompose(!disposed&&!halted&&!previewing,queue.size()<SerialQueueState.MAX_TASKS);
          setBatchAllowed(!disposed&&!previewing&&queue.canStageBatch());end.setEnabled(!disposed&&!previewing&&(access.enabled()||queue.size()>0||!input.getText().isEmpty()||!draftFiles().isEmpty()||!persistenceWritable));history.setEnabled(queue.size()>0);
          saveQueue();
@@ -647,7 +692,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             notifyUser("编辑已暂停后续发送。保存或取消后，可点“恢复发送”继续。");
          }
          refreshTasks();
-         var editor = new TaskEditorPanel(task, chooserRoot);
+         var editor = new TaskEditorPanel(task, chooserRoot, clipboardDirectory);
          SwingUtilities.invokeLater(() -> editor.instruction.requestFocusInWindow());
          Object[] options = {"保存修改", "取消"};
          while (JOptionPane.showOptionDialog(this, editor, "编辑任务 #" + task.id(), JOptionPane.DEFAULT_OPTION,
@@ -686,7 +731,10 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       private void maybeDispatch() {
          var focus = this.currentFocus();
          this.applyFocus(focus);
+         boolean held = this.queue.windowHold();
          SerialQueueState.Dispatch var1 = this.queue.takeNext(this.submissionGuard(), System.nanoTime(), focus);
+         if (held && this.queue.running() && !this.queue.windowHold())
+            this.record("WINDOW_RETURN_VERIFIED | 已核对原窗口、会话和 Agent；重新等待持续 READY。");
          this.activeDispatch = this.queue.current();
          if (this.activeDispatch == null) {
             this.invocationTime = 0L;

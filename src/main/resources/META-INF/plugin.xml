@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>local.acp.session.diagnostics</id>
   <name>Codex 队列</name>
-  <version>0.6.0-rc2</version>
+  <version>0.6.0-rc9</version>
   <vendor>Local project build</vendor>
   <description><![CDATA[
     Local diagnostic tool window for the exact installed Android Studio build.
@@ -10,9 +10,12 @@
     One confirmation enables delivery to an explicitly named existing session. Drafts are local until confirmed.
     Supports single multiline tasks and previewed line-by-line batch staging while unstarted or paused.
     Attach up to eight local files to one instruction from the project tree, file picker or file-manager paste. Files are sent as native file references.
-    Supports append, pending editing/deletion/reordering and pause/resume, plus optional completion and error notifications.
+    Supports append, pending editing/deletion/reordering and pause/resume, plus optional completion and error notifications and a system sound when the queue finishes.
     Saves tasks and drafts in the local project workspace. Restoring never enables sending or retries uncertain requests.
+    Shows live counts for the current round and observed per-task execution times in task details.
+    Exports offline HTML and CSV reports filterable by native conversation, date, Agent and result. Optional conversation titles are excluded from exports by default. Project statistics expire after seven days without viewing the report.
     No automatic retries or new-session fallback.
+    Returning to the original project window resumes delivery only after the pinned conversation is verified and stays ready. Explicit pauses still require manual resume.
     Pins both the conversation and Agent identity. A change to either stops subsequent delivery and retains unsent tasks.
     Uses internal IDE APIs. Not an official Google or OpenAI plugin.
   ]]></description>
@@ -21,6 +24,8 @@
   <depends>com.google.tools.ij.aiplugin</depends>
   <extensions defaultExtensionNs="com.intellij">
     <projectService serviceImplementation="local.acp.diagnostics.QueueWorkspaceState"/>
+    <projectService serviceImplementation="local.acp.diagnostics.ProjectReportStore"/>
+    <postStartupActivity implementation="local.acp.diagnostics.ReportCacheActivity"/>
     <notificationGroup id="Codex Queue" displayType="BALLOON" isLogByDefault="true"/>
     <toolWindow id="Codex 队列" anchor="right" secondary="true" icon="/icons/queue.svg"
                 factoryClass="local.acp.diagnostics.DiagnosticToolWindowFactory"

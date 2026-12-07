@@ -1,5 +1,6 @@
 package local.acp.diagnostics;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SerialQueueStateTest {
@@ -38,6 +39,7 @@ public final class SerialQueueStateTest {
     }
 
     public static void main(String[] args) {
+        statistics();
         var latch = new AtomicBoolean();
         var queue = new SerialQueueState(latch);
         check(queue.add(" ") != null && queue.add(null) != null, "blank tasks refused");
@@ -183,6 +185,30 @@ public final class SerialQueueStateTest {
                 "deleted slot reusable without reusing task ID");
         System.out.println("PASS: " + checks + " editable-queue scheduling, mutation, pause and correlation checks");
     }
+    private static void statistics() {
+        var q = create();
+        q.takeNext(READY,T); var a=q.takeNext(READY,T+Q);
+        check(q.stats().equals(new SerialQueueState.Stats(2,0,0,0,0)), "reservation is still unsent");
+        q.invoked(a);q.apiSuccess(a,"A");q.started(a,"A",T);q.finished(a,"A",false,T+1_500_000_000L);
+        check(q.stats().equals(new SerialQueueState.Stats(1,1,0,0,0)), "finished event still needs quiet READY");
+        var b=advance(q,T+2*Q);
+        check(q.stats().equals(new SerialQueueState.Stats(1,0,1,0,0)), "new reservation does not double count");
+        q.invoked(b);q.started(b,"A",T);q.add("C");q.finished(b,"A",true,T+40_000_000L);
+        var expected=new SerialQueueState.Stats(1,0,1,1,0);
+        check(q.stats().equals(expected), "confirmed native failure is separate; blocked item remains unsent");
+        var xml=com.intellij.util.xmlb.XmlSerializer.serialize(q.snapshot("",List.of(),true,true));
+        var restored=SerialQueueState.restore(com.intellij.util.xmlb.XmlSerializer.deserialize(xml,QueueSnapshot.class));
+        check(restored.stats().equals(expected) && restored.pendingCount()==1, "error stays terminal after XML restore");
+        check(restored.historyText().contains("用时 1.5 秒") && restored.historyText().contains("用时 40 毫秒"),"measured native duration survives XML restore");
+        var lost=create();var invoked=first(lost);lost.started(invoked,"A");lost.halt("会话切换");
+        var unknown=new SerialQueueState.Stats(1,0,0,0,1);
+        check(lost.stats().equals(unknown) && !lost.historyText().contains("用时"),"missing finish is uncertain with no manufactured duration");
+        var recovered=SerialQueueState.restore(lost.snapshot("",List.of(),true,true));
+        check(recovered.stats().equals(unknown),"unknown result is still uncertain after restart");
+        recovered.delete(2);
+        check(recovered.stats().total()==1 && recovered.stats().waiting()==0,"deleted waiting item is not counted");
+    }
+
     private static void check(boolean condition, String description) {
         checks++;
         if (!condition) throw new AssertionError(description);

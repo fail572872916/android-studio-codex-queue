@@ -42,7 +42,7 @@ public final class BuiltInQueueTest {
         check(q.dispatchRefusal(changed)!=null,"final guard catches agent change before invocation");
         q.halt("agent changed");
         check(!q.invoked(dispatch) && q.current()==null && q.pendingCount()==1,"uninvoked reservation is retained once");
-        var restored=SerialQueueState.restore(q.snapshot("draft",java.util.List.of(),true));
+        var restored=SerialQueueState.restore(q.snapshot("draft",java.util.List.of(),true,true));
         check(restored.pendingCount()==1 && restored.uncertainCount()==0 && !restored.reserved(),"stopped unsent task recovers without a stale agent binding");
         check(restored.begin(changed)==null,"fresh explicit confirmation may bind a recovered task to a different supported agent");
         restored.takeNext(changed,0);var next=restored.takeNext(changed,T);

@@ -155,18 +155,35 @@ final class SerialQueueState {
    }
 
    int completedCount() { return (int) tasks.stream().filter(t -> t.done).count(); }
-   int uncertainCount() { return (int) tasks.stream().filter(t -> t != active && !t.done && !pending.contains(t)).count(); }
+   record Stats(int waiting, int processing, int completed, int abnormal, int uncertain) {
+      int total() { return waiting + processing + completed + abnormal + uncertain; }
+   }
 
-   QueueSnapshot snapshot(String draft, List<Path> draftFiles, boolean notificationsEnabled) {
+   Stats stats() {
+      int waiting = pending.size() + (active != null && !active.invoked ? 1 : 0);
+      int processing = running() && hasInvokedCurrent() ? 1 : 0;
+      int completed = completedCount();
+      int abnormal = (int) tasks.stream().filter(t -> t.nativeError).count();
+      return new Stats(waiting, processing, completed, abnormal, size() - waiting - processing - completed - abnormal);
+   }
+
+   int uncertainCount() { return stats().uncertain(); }
+
+   QueueSnapshot snapshot(String draft, List<Path> draftFiles, boolean notificationsEnabled, boolean completionSoundEnabled) {
       var snapshot = new QueueSnapshot();
       snapshot.sequence = sequence;
       snapshot.draft = draft;
       snapshot.draftFiles.addAll(draftFiles.stream().map(Path::toString).toList());
       snapshot.notificationsEnabled = notificationsEnabled;
+      snapshot.completionSoundEnabled = completionSoundEnabled;
       for (Task task : tasks) {
-         if (!pending.contains(task) && !(task == active && !task.invoked))
-            snapshot.tasks.add(new QueueSnapshot.Entry(task.id, task.prompt, task.files,
-                  task.done ? QueueSnapshot.COMPLETED : QueueSnapshot.UNCERTAIN));
+         if (!pending.contains(task) && !(task == active && !task.invoked)) {
+            var entry = new QueueSnapshot.Entry(task.id, task.prompt, task.files,
+                  task.done ? QueueSnapshot.COMPLETED : task.nativeError ? QueueSnapshot.NATIVE_ERROR : QueueSnapshot.UNCERTAIN);
+            entry.elapsedMillis = task.elapsedMillis;
+            entry.reportId = task.reportId; entry.submittedAt = task.submittedAt; entry.reportAgent = task.reportAgent; entry.reportSession = task.reportSession;
+            snapshot.tasks.add(entry);
+         }
       }
       if (active != null && !active.invoked)
          snapshot.tasks.add(new QueueSnapshot.Entry(active.id, active.prompt, active.files, QueueSnapshot.PENDING));
@@ -195,9 +212,14 @@ final class SerialQueueState {
          } else if (QueueSnapshot.COMPLETED.equals(entry.disposition)) {
             task.done = true;
             task.phase = "上次已完成（请核对原生结果）";
+         } else if (QueueSnapshot.NATIVE_ERROR.equals(entry.disposition)) {
+            task.nativeError = true;
+            task.phase = "原生任务报错或取消";
          } else {
             task.phase = "结果待核对（不会自动重发）";
          }
+         if (!QueueSnapshot.PENDING.equals(entry.disposition)) task.elapsedMillis = Math.max(-1, entry.elapsedMillis);
+         task.reportId = entry.reportId; task.submittedAt = entry.submittedAt; task.reportAgent = entry.reportAgent; task.reportSession = entry.reportSession;
       }
       result.paused = true;
       return result;
@@ -317,6 +339,7 @@ final class SerialQueueState {
    void pause() {
       if (this.running()) {
          this.paused = true;
+         this.windowHold = false; // An explicit pause takes precedence even during a focus transition.
          this.returnUnsent();
          this.readySeen = false;
       }
@@ -337,10 +360,10 @@ final class SerialQueueState {
    }
 
    boolean noteFocus(Focus focus) {
-      if (!running() || focus == Focus.BOUND) return false;
-      if (focus == Focus.UNBOUND_WINDOW && !paused) { pause(); windowHold = true; return true; }
+      if (!running() || paused || focus == Focus.BOUND || windowHold) return false;
+      windowHold = true;
       returnUnsent();
-      return false;
+      return true;
    }
 
    String resume(SingleSubmissionState.Guard var1) {
@@ -408,7 +431,13 @@ final class SerialQueueState {
    Dispatch takeNext(SingleSubmissionState.Guard var1, long var2, Focus focus) {
       noteFocus(focus);
       this.observe(var1, var2);
-      if (this.running() && this.readySeen && var2 - this.readySince >= 2000000000L) {
+      // observe() checks the pinned target and native lifecycle even in the background.
+      // Do not credit any background READY time toward the first foreground dispatch.
+      if (windowHold() && focus == Focus.BOUND && readySeen) {
+         windowHold = false;
+         readySince = var2;
+      }
+      if (this.running() && this.readySeen && var2 - this.readySince >= QUIET_NANOS) {
          if (this.active != null) {
             this.active.done = true;
             this.active.phase = "生命周期完成（请核对原生结果）";
@@ -437,8 +466,12 @@ final class SerialQueueState {
    }
 
    boolean invoked(Dispatch var1) {
-      if (this.accepts(var1) && !this.paused && !this.active.invoked) {
+      if (this.accepts(var1) && !this.paused && !this.windowHold && !this.active.invoked) {
          this.active.invoked = true;
+         this.active.reportId = java.util.UUID.randomUUID().toString();
+         this.active.submittedAt = java.time.OffsetDateTime.now().format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+         this.active.reportAgent = agent.id;
+         this.active.reportSession = ReportSession.key(var1.target());
          this.active.phase = "已调用，等待主任务";
          this.active.api = "等待返回";
          return true;
@@ -471,9 +504,14 @@ final class SerialQueueState {
    }
 
    void started(Dispatch var1, String var2) {
+      started(var1, var2, System.nanoTime());
+   }
+
+   void started(Dispatch var1, String var2, long receivedAt) {
       if (this.accepts(var1) && Objects.equals(this.target, var2)) {
          if (this.active.invoked && !this.active.started && !this.active.finished) {
             this.active.started = true;
+            this.active.startedAtNanos = receivedAt;
             this.active.phase = "执行中";
             this.readySeen = false;
          } else {
@@ -483,9 +521,20 @@ final class SerialQueueState {
    }
 
    void finished(Dispatch var1, String var2, boolean var3) {
+      finished(var1, var2, var3, System.nanoTime());
+   }
+
+   void finished(Dispatch var1, String var2, boolean var3, long receivedAt) {
       if (this.accepts(var1) && Objects.equals(this.target, var2)) {
-         if (this.active.invoked && this.active.started && !this.active.finished && !var3) {
+         if (this.active.invoked && this.active.started && !this.active.finished) {
             this.active.finished = true;
+            long elapsed = receivedAt - this.active.startedAtNanos;
+            if (elapsed >= 0) this.active.elapsedMillis = elapsed / 1_000_000;
+            if (var3) {
+               this.active.nativeError = true;
+               this.halt("主任务报告错误或取消");
+               return;
+            }
             this.active.phase = "已结束，等待 API Success 及持续 READY";
             this.readySeen = false;
          } else {
@@ -525,7 +574,7 @@ final class SerialQueueState {
          this.halted = true;
          this.reason = var1;
          if (this.active != null) {
-            this.active.phase = "已停止关联；请核对原生任务";
+            this.active.phase = this.active.nativeError ? "原生任务报错或取消" : "已停止关联；请核对原生任务";
          }
 
          this.pending.forEach((var0) -> var0.phase = "已阻止发送");
@@ -565,8 +614,20 @@ final class SerialQueueState {
       for(var t:tasks)if(t.id==id){var s=new StringBuilder(t.prompt);if(!t.files.isEmpty()){s.append("\n\n附件：");for(var p:t.files)s.append('\n').append(p);}return s.toString();}return "";
    }
 
+   String historyText() {
+      var out = new StringBuilder();
+      for (Row row : rows()) {
+         Task task = tasks.stream().filter(t -> t.id == row.id()).findFirst().orElseThrow();
+         out.append('#').append(row.id()).append("  ").append(row.phase());
+         if (task.elapsedMillis >= 0) out.append("  ·  用时 ").append(task.elapsedMillis < 1000
+               ? task.elapsedMillis + " 毫秒" : String.format(java.util.Locale.ROOT, "%.1f 秒", task.elapsedMillis / 1000.0));
+         out.append('\n').append(detail(row.id())).append("\n\n");
+      }
+      return out.isEmpty() ? "本轮还没有任务。" : out.toString().stripTrailing();
+   }
+
    String summary() {
-      StringBuilder var1 = (new StringBuilder("可编辑队列目标: ")).append(this.target == null ? "未锁定" : this.target).append("\n队列状态: ").append(this.halted ? "已终止：" + this.reason : (!this.reserved() ? "尚未启动" : (this.paused ? "已暂停后续发送" : (this.active != null ? "执行中" : (this.externalBusy ? "等待原生当前任务结束" : (this.pending.isEmpty() ? "已排空，等待追加" : "等待持续 READY")))))).append("\n等待项: ").append(this.pending.size()).append(" | 任务正文不包含在复制诊断中");
+      StringBuilder var1 = (new StringBuilder("可编辑队列目标: ")).append(this.target == null ? "未锁定" : this.target).append("\n队列状态: ").append(this.halted ? "已终止：" + this.reason : (!this.reserved() ? "尚未启动" : (this.paused ? "已暂停后续发送" : windowHold() ? "等待原窗口和会话就绪" : (this.active != null ? "执行中" : (this.externalBusy ? "等待原生当前任务结束" : (this.pending.isEmpty() ? "已排空，等待追加" : "等待持续 READY")))))).append("\n等待项: ").append(this.pending.size()).append(" | 任务正文不包含在复制诊断中");
 
       for(Row var3 : this.rows()) {
          Task var4 = (Task)this.tasks.stream().filter((var1x) -> var1x.id == var3.id()).findFirst().orElseThrow();
@@ -600,6 +661,10 @@ final class SerialQueueState {
       boolean started;
       boolean finished;
       boolean done;
+      boolean nativeError;
+      long startedAtNanos;
+      long elapsedMillis = -1;
+      String reportId = "", submittedAt = "", reportAgent = "", reportSession = "";
 
       Task(long var1, String var3,List<Path> files) {
          this.id = var1;

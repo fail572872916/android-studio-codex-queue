@@ -60,27 +60,32 @@ public final class QueueRecoveryTest {
             original.add("第三项");
             original.move(3, -1);
             original.move(3, -1);
-            var snapshot = original.snapshot("未完成的草稿\n第二行", List.of(file), false);
+            var snapshot = original.snapshot("未完成的草稿\n第二行", List.of(file), true, false);
             workspace(snapshot);
             var restored = SerialQueueState.restore(snapshot);
             check(restored.rows().stream().map(SerialQueueState.Row::id).toList().equals(List.of(3L, 1L, 2L)), "pending execution order survives restart");
             check(!restored.reserved() && !restored.usedInProcess() && restored.paused(), "no conversation, owner or sending permission restored");
             check(restored.takeNext(ready, 0) == null && restored.takeNext(ready, 100*T) == null, "polling cannot auto-enable a recovered queue");
             check(snapshot.draft.equals("未完成的草稿\n第二行") && QueueSnapshot.paths(snapshot.draftFiles).equals(List.of(file))
-                    && !snapshot.notificationsEnabled, "draft, files and notification preference retained");
+                    && snapshot.notificationsEnabled && !snapshot.completionSoundEnabled, "silent completions can retain visual notices across saves");
             restored.delete(3);
-            var deleted = SerialQueueState.restore(restored.snapshot("", List.of(), true));
+            var deleted = SerialQueueState.restore(restored.snapshot("", List.of(), true, true));
             deleted.add("第四项");
             check(deleted.rows().getLast().id() == 4, "deleted IDs are not reused after recovery");
 
             var prepared = queue(); prepared.add("A", List.of(file)); prepared.add("B");
             var uninvoked = reserve(prepared, ready);
-            var beforeCall = SerialQueueState.restore(prepared.snapshot("", List.of(), true));
+            var beforeCall = SerialQueueState.restore(prepared.snapshot("", List.of(), true, true));
             check(beforeCall.pendingCount() == 2 && beforeCall.rows().getFirst().id() == uninvoked.id()
                     && beforeCall.uncertainCount() == 0, "reserved but uninvoked task returns to the head exactly once");
             check(prepared.invoked(uninvoked), "native call checkpoint");
-            var inFlight = prepared.snapshot("", List.of(), true);
+            var inFlight = prepared.snapshot("", List.of(), false, true);
             workspace(inFlight);
+            var oldXml = XmlSerializer.serialize(inFlight);
+            oldXml.getChildren("option").removeIf(option -> "completionSoundEnabled".equals(option.getAttributeValue("name")));
+            var oldState = XmlSerializer.deserialize(oldXml, QueueSnapshot.class);
+            check(!oldState.notificationsEnabled && oldState.completionSoundEnabled,
+                    "rc2 workspaces keep their notification mute when the new option is absent");
             var afterCall = SerialQueueState.restore(inFlight);
             check(afterCall.pendingCount() == 1 && afterCall.uncertainCount() == 1
                     && afterCall.editable(uninvoked.id()) == null, "invoked task becomes an immutable uncertain record");
@@ -92,7 +97,7 @@ public final class QueueRecoveryTest {
 
             prepared.apiSuccess(uninvoked, "chat"); prepared.started(uninvoked, "chat"); prepared.finished(uninvoked, "chat", false);
             prepared.takeNext(ready, 2*T); prepared.takeNext(ready, 3*T);
-            var done = SerialQueueState.restore(prepared.snapshot("", List.of(), true));
+            var done = SerialQueueState.restore(prepared.snapshot("", List.of(), true, true));
             check(done.completedCount() == 1 && done.pendingCount() == 1 && done.uncertainCount() == 0,
                     "completed A remains history; newly reserved but uninvoked B remains pending");
 

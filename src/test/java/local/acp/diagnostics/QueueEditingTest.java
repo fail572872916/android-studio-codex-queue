@@ -31,7 +31,7 @@ public final class QueueEditingTest {
         var composer = new QueuePanelView(); composer.setCompose(true,true);
         composer.input.setText("保留的新建任务草稿"); composer.addFiles(List.of(first));
         var edits = new AtomicInteger(); composer.onDraftChanged(edits::incrementAndGet);
-        var editor = new TaskEditorPanel(q.editable(1), first.getParent());
+        var editor = new TaskEditorPanel(q.editable(1), first.getParent(), null);
         editor.instruction.setText("尚未保存的编辑"); editor.removeFile(second); editor.addFiles(List.of(first));
         check(q.detail(1).equals(saved) && composer.input.getText().equals("保留的新建任务草稿")
                 && composer.draftFiles().equals(List.of(first)), "cancelled editor never changes queue or independent composer draft");

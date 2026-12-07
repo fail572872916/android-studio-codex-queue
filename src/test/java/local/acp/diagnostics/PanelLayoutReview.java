@@ -38,6 +38,7 @@ public final class PanelLayoutReview {
         p.status.showDelivery(dark?QueueStyle.Delivery.PAUSED:QueueStyle.Delivery.ON);p.mode.setText(dark?"恢复发送":"暂停后续");
         p.current.setText("检查登录页的表单校验");p.hint.setText(dark?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。");
         p.rows(List.of(new SerialQueueState.Row(4,"补充密码为空时的提示","",true),new SerialQueueState.Row(5,"运行登录页的界面测试","",true)));
+        p.showStats(new SerialQueueState.Stats(2,1,2,0,0));
         if(dark)p.waiting.setSelectedIndex(1);
         p.input.setText("对照这两个文件，检查登录失败的提示是否一致。");
         // Presentation only: show deterministic example names without touching user files.
@@ -47,7 +48,8 @@ public final class PanelLayoutReview {
         Rectangle room=bounds(p.room,body),keys=bounds(p.shortcut,body),editor=bounds(p.input,body),files=bounds(p.attachments,body),attach=bounds(p.chooseFiles,body),submit=bounds(p.addTask,body),sender=bounds(p.mode,body),current=bounds(p.current,body),list=bounds(p.waiting,body);
         require(room.getMaxY()<=keys.y && keys.getMaxY()<=editor.y && editor.getMaxY()<=files.y && files.getMaxY()<=submit.y,"draft first, with its files below the instruction");
         require(attach.y==submit.y && attach.getMaxX()<submit.x && submit.getMaxY()<=sender.y && sender.getMaxY()<=current.y && current.getMaxY()<=list.y,"distinct file, enqueue, delivery and monitoring controls at "+w+" × "+h);
-        for(var b:new JButton[]{p.mode,p.more,p.chooseFiles,p.addTask,p.detail,p.edit,p.up,p.down,p.remove}){
+        var counts=bounds(p.statsCounts,body);require(counts.width>=p.statsCounts.getPreferredSize().width && counts.getMaxY()<=current.y,"stats fit above the current task at "+w);
+        for(var b:new JButton[]{p.mode,p.more,p.chooseFiles,p.addTask,p.detail,p.edit,p.up,p.down,p.remove,p.statsDetails}){
             if(!b.isVisible()||b.getParent()==p.detail.getParent()&&!p.detail.getParent().isVisible())continue;
             var r=bounds(b,body);require(r.width>=b.getPreferredSize().width && r.x>=0 && r.x+r.width<=body.getWidth(),"clipped button: "+b.getText()+" at "+w+", "+r);
         }

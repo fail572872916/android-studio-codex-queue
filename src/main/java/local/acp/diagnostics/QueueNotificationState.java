@@ -2,7 +2,13 @@ package local.acp.diagnostics;
 
 /** Edge detection is independent of IDE balloons and consumes events even when notifications are muted. */
 final class QueueNotificationState {
-    record Notice(boolean error, String title, String message) {}
+    record Notice(boolean error, String title, String message) {
+        void deliver(boolean notificationsEnabled, boolean soundEnabled, Runnable show, Runnable playSound) {
+            if (!notificationsEnabled) return;
+            show.run();
+            if (!error && soundEnabled) playSound.run();
+        }
+    }
     private int notifiedCompleted;
     private boolean haltNotified;
 

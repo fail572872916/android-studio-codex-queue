@@ -15,7 +15,7 @@ final class TaskEditorPanel extends JPanel {
     final JLabel feedback = new JLabel();
     private List<Path> files;
 
-    TaskEditorPanel(SerialQueueState.EditableTask task, Path chooserRoot) {
+    TaskEditorPanel(SerialQueueState.EditableTask task, Path chooserRoot, Path clipboardDirectory) {
         super(new BorderLayout(0, 8));
         files = List.copyOf(task.files());
         instruction.setLineWrap(true);
@@ -23,7 +23,8 @@ final class TaskEditorPanel extends JPanel {
         instruction.setText(task.prompt());
         instruction.setCaretPosition(0);
         instruction.getAccessibleContext().setAccessibleName("编辑等待任务：任务说明");
-        instruction.setTransferHandler(new FilePasteHandler(instruction.getTransferHandler(), this::addFiles, this::notice));
+        instruction.setToolTipText(ClipboardImages.PASTE_HINT);
+        instruction.setTransferHandler(new FilePasteHandler(instruction.getTransferHandler(), this::addFiles, this::notice, () -> clipboardDirectory));
         add(new JLabel("保存后保留原编号和顺序；原来的新建任务草稿不受影响。"), BorderLayout.NORTH);
         var scroll = new JScrollPane(instruction);
         scroll.setPreferredSize(new Dimension(440, 160));

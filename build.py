@@ -58,7 +58,7 @@ def build(args):
     for path in [classes, tests, plugin_lib]:
         path.mkdir(parents=True)
     sdk = os.pathsep.join(str(path) for path in [ide / "lib/*", ide / "plugins/gemini/lib/*"])
-    test_cp = os.pathsep.join([str(classes), str(tests), sdk])
+    test_cp = os.pathsep.join([str(classes), str(tests), str(resources), sdk])
     print(f"IDE_BUILD={actual}\nPLUGIN_VERSION={version}", flush=True)
 
     # Argument files avoid Windows command-line length limits and preserve spaces/Unicode in paths.

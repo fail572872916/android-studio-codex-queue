@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>任务执行报表 · Codex 队列</title>
+<style>
+:root{color-scheme:light;--ink:#203649;--muted:#53677b;--line:#cdd8e0;--done:#167469;--error:#ad4e27;--unknown:#65758c;--blue:#225b93;font:16px/1.55 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink);background:#edf2f5}
+*{box-sizing:border-box}body{margin:0}main{max-width:1090px;margin:0 auto;padding:28px clamp(14px,4vw,52px) 48px}header,.sectionhead,.totalLine,.legend,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:2px solid var(--ink);padding-bottom:17px}.brand{display:flex;align-items:center;gap:10px;font-weight:650}.mark{display:inline-grid;align-content:center;gap:3px;width:28px;height:28px;padding:5px;background:var(--ink);border-radius:5px}.mark i{height:3px;background:white}.mark i:nth-child(2){width:72%}.mark i:last-child{width:43%}.source{font-size:.85rem;color:var(--muted)}h1{font-size:clamp(1.8rem,4vw,2.7rem);margin:24px 0 2px;letter-spacing:-.035em;line-height:1.24}h2{font-size:1.17rem;margin:0}.sub,.hint{font-size:.89rem;color:var(--muted);margin:3px 0 0}.filters{display:flex;flex-wrap:wrap;align-items:end;gap:10px 15px;margin:18px 0;background:#dfe9ef;padding:13px 16px;border-radius:6px}.filters label{display:grid;gap:3px;font-size:.82rem;color:var(--muted)}input,select,button{font:inherit;color:var(--ink);background:white;border:1px solid #94a6b4;border-radius:4px;min-height:35px;padding:4px 9px}button{cursor:pointer}button:hover{background:#eaf2f8}button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.filters button{font-size:.88rem}.warn{color:#973d18;font-weight:600}[hidden]{display:none!important}
+.paper{background:white;border:1px solid var(--line);border-radius:7px;padding:clamp(14px,3vw,26px)}.numbers{display:grid;grid-template-columns:repeat(4,1fr);margin:0}.numbers div{border-left:3px solid var(--line);padding-left:11px}.numbers div:nth-child(2){border-color:var(--done)}.numbers div:nth-child(3){border-color:var(--error)}.numbers div:last-child{border-color:var(--unknown)}dt{font-size:.86rem;color:var(--muted)}dd{font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.2;margin:4px 0 0;font-weight:650;font-variant-numeric:tabular-nums}.totalLine{justify-content:flex-start;gap:6px 25px;border-top:1px solid var(--line);padding-top:11px;margin:18px 0 0;font-size:.9rem}.sectionhead{margin:25px 0 10px}.legend{justify-content:flex-start;gap:12px;font-size:.78rem;color:var(--muted)}.legend span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:5px;background:var(--c)}.done{--c:var(--done)}.error{--c:var(--error)}.unknown{--c:var(--unknown)}.chart{max-height:282px;overflow:auto}.barrow{display:grid;grid-template-columns:6.1em 1fr 3em;align-items:center;gap:10px;font-size:.85rem;padding:5px 0;font-variant-numeric:tabular-nums}.barrow b{text-align:right}.track,.stack{display:flex;height:14px;background:#edf2f5;border-radius:2px;overflow:hidden}.stack i{background:var(--c)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.89rem;text-align:left;font-variant-numeric:tabular-nums}th{color:var(--muted);font-weight:550;background:#f2f5f7}th,td{padding:9px 8px;border-bottom:1px solid #e1e7ec;white-space:nowrap}th:last-child,td:last-child{text-align:right}td.status{color:var(--c);font-weight:600}nav{margin-top:10px}nav button{font-size:.82rem}footer{margin-top:18px}.empty{margin:9px 0;color:var(--muted)}
+@media(max-width:600px){main{padding-top:15px}.filters{gap:7px;padding:10px}.filters label{flex:1 1 42%;min-width:0}.filters input,.filters select{width:100%;min-width:0}.numbers{grid-template-columns:1fr 1fr;gap:14px}.barrow{gap:6px}.paper{padding:12px}.sectionhead{margin-top:18px}}
+.filters #session{max-width:min(29ch,100%)}td.sessionCell{max-width:27ch;overflow:hidden;text-overflow:ellipsis}
+</style></head><body><main>
+<header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Codex 队列</div><span class="source">演示数据 · 离线报表</span></header>
+<h1>任务执行报表</h1><p id="scope" class="sub"></p>
+<div class="filters" role="group" aria-label="筛选任务"><label>会话<select id="session"><option value="">全部会话</option></select></label><label>起始日期<input type="date" id="start"></label><label>结束日期<input type="date" id="end"></label><label>Agent<select id="agent"><option value="">全部 Agent</option></select></label><label>执行结果<select id="outcome"><option value="">全部结果</option><option value="done">流程完成</option><option value="error">异常 / 取消</option><option value="unknown">未确认</option></select></label><button id="reset">重置筛选</button></div>
+<p id="warning" class="warn" role="alert" hidden>起始日期不能晚于结束日期。</p><noscript>要使用筛选和查看图表，请在浏览器中启用 JavaScript。</noscript>
+<div class="paper"><section aria-label="筛选结果"><dl class="numbers"><div><dt>已调用</dt><dd id="count">—</dd></div><div><dt>流程完成</dt><dd id="done">—</dd></div><div><dt>异常 / 取消</dt><dd id="error">—</dd></div><div><dt>未确认</dt><dd id="unknown">—</dd></div></dl><p class="totalLine"><span>原生总用时 <b id="total">—</b></span><span>平均 <b id="mean">—</b></span><span class="hint" id="timed"></span></p></section>
+<section><div class="sectionhead"><h2>每日调用</h2><div class="legend"><span class="done">流程完成</span><span class="error">异常 / 取消</span><span class="unknown">未确认</span></div></div><div id="chart" class="chart" role="list" aria-label="按提交日期统计的调用数"></div></section>
+<section><div class="sectionhead"><h2>任务明细</h2><span class="hint" id="matched" role="status"></span></div><div class="scroll"><table aria-label="筛选后的任务"><thead><tr><th>提交时间（当地）</th><th>会话</th><th>Agent</th><th>轮内编号</th><th>执行结果</th><th>原生用时</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" class="empty" hidden></p><nav aria-label="任务翻页" id="pages" hidden><button id="prev">上一页</button><span id="page" class="hint"></span><button id="next">下一页</button></nav></section></div>
+<footer class="hint">用时从原生任务开始算到结束，不含排队；缺失的用时不参与平均。流程完成不等于业务验收通过。此文件保存导出时的数据，不随 IDE 缓存清理。</footer>
+</main><script type="text/plain" id="data">2026-12-04T10:21:00+08:00	Built-in Agent	3	done	16985	26982bf01b86215e2eac27b9354fd9e0
+2026-12-04T11:30:00+08:00	Built-in Agent	6	done	26366	26982bf01b86215e2eac27b9354fd9e0
+2026-12-04T09:35:00+08:00	Codex ACP	1	done	10731	e27c494d404dfca60640ffc2cc223c15
+2026-12-04T09:58:00+08:00	Codex ACP	2	done	13858	6344faa381732a5fa12e18806e4a81d3
+2026-12-04T10:44:00+08:00	Codex ACP	4	done	20112	6344faa381732a5fa12e18806e4a81d3
+2026-12-04T11:07:00+08:00	Codex ACP	5	error	23239	e27c494d404dfca60640ffc2cc223c15
+2026-12-04T11:53:00+08:00	Codex ACP	7	unknown	-1	e27c494d404dfca60640ffc2cc223c15
+2026-12-04T12:16:00+08:00	Codex ACP	8	done	32620	6344faa381732a5fa12e18806e4a81d3
+2026-12-03T09:35:00+08:00	Built-in Agent	1	done	8830	26982bf01b86215e2eac27b9354fd9e0
+2026-12-03T10:44:00+08:00	Built-in Agent	4	done	18211	26982bf01b86215e2eac27b9354fd9e0
+2026-12-03T09:58:00+08:00	Codex ACP	2	done	11957	6344faa381732a5fa12e18806e4a81d3
+2026-12-03T10:21:00+08:00	Codex ACP	3	done	15084	e27c494d404dfca60640ffc2cc223c15
+2026-12-03T11:07:00+08:00	Codex ACP	5	error	21338	e27c494d404dfca60640ffc2cc223c15
+2026-12-02T09:58:00+08:00	Built-in Agent	2	done	10056	26982bf01b86215e2eac27b9354fd9e0
+2026-12-02T11:07:00+08:00	Built-in Agent	5	error	19437	26982bf01b86215e2eac27b9354fd9e0
+2026-12-02T12:16:00+08:00	Built-in Agent	8	done	28818	26982bf01b86215e2eac27b9354fd9e0
+2026-12-02T13:25:00+08:00	Built-in Agent	11	done	38199	26982bf01b86215e2eac27b9354fd9e0
+2026-12-02T09:35:00+08:00	Codex ACP	1	done	6929	e27c494d404dfca60640ffc2cc223c15
+2026-12-02T10:21:00+08:00	Codex ACP	3	done	13183	e27c494d404dfca60640ffc2cc223c15
+2026-12-02T10:44:00+08:00	Codex ACP	4	done	16310	6344faa381732a5fa12e18806e4a81d3
+2026-12-02T11:30:00+08:00	Codex ACP	6	done	22564	6344faa381732a5fa12e18806e4a81d3
+2026-12-02T11:53:00+08:00	Codex ACP	7	unknown	-1	e27c494d404dfca60640ffc2cc223c15
+2026-12-02T12:39:00+08:00	Codex ACP	9	done	31945	e27c494d404dfca60640ffc2cc223c15
+2026-12-02T13:02:00+08:00	Codex ACP	10	error	35072	6344faa381732a5fa12e18806e4a81d3
+2026-12-02T13:48:00+08:00	Codex ACP	12	done	41326	6344faa381732a5fa12e18806e4a81d3
+2026-12-01T10:21:00+08:00	Built-in Agent	3	done	11282	26982bf01b86215e2eac27b9354fd9e0
+2026-12-01T11:30:00+08:00	Built-in Agent	6	done	20663	26982bf01b86215e2eac27b9354fd9e0
+2026-12-01T09:35:00+08:00	Codex ACP	1	done	5028	e27c494d404dfca60640ffc2cc223c15
+2026-12-01T09:58:00+08:00	Codex ACP	2	done	8155	6344faa381732a5fa12e18806e4a81d3
+2026-12-01T10:44:00+08:00	Codex ACP	4	done	14409	6344faa381732a5fa12e18806e4a81d3
+2026-12-01T11:07:00+08:00	Codex ACP	5	error	17536	e27c494d404dfca60640ffc2cc223c15
+2026-12-01T11:53:00+08:00	Codex ACP	7	unknown	-1	e27c494d404dfca60640ffc2cc223c15
+</script><script type="text/plain" id="names">26982bf01b86215e2eac27b9354fd9e0	5p6E5bu65LiO5rWL6K+V
+e27c494d404dfca60640ffc2cc223c15	6K6+572u6aG15pS554mI
+6344faa381732a5fa12e18806e4a81d3	55m75b2V5rWB56iL5o6S5p+l
+</script><script>
+'use strict';
+const el=id=>document.getElementById(id), labels={done:'流程完成',error:'异常 / 取消',unknown:'未确认'}, keys=Object.keys(labels);
+const data=el('data').textContent.trim().split('\n').filter(Boolean).map(line=>{const [at,agent,num,state,ms,session]=line.split('\t');return {at,day:at.split('T')[0],agent,num,state,ms:Number(ms),session}}).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+const names=new Map(el('names').textContent.trim().split('\n').filter(Boolean).map(line=>{const [key,b64]=line.split('\t');return [key,new TextDecoder().decode(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)))];}));
+function sessionLabel(k){if(k==='unrecorded')return '未记录会话';const code=k.slice(0,12).toUpperCase();return names.has(k)?'会话：'+names.get(k)+' · '+code:'会话 '+code;}
+for(const k of new Set(data.map(r=>r.session)))el('session').add(new Option(sessionLabel(k),k));
+const days=[...new Set(data.map(r=>r.day))].sort();
+el('scope').textContent=data.length?`${days[0]} 至 ${days[days.length-1]}，文件内共 ${data.length} 次调用。`:'此文件没有任务记录。';
+for(const a of [...new Set(data.map(r=>r.agent))].sort())el('agent').add(new Option(a,a));
+const sec=n=>(n/1000).toFixed(3)+' 秒', text=(id,s)=>{el(id).textContent=s}, node=(tag,content)=>{const n=document.createElement(tag);n.textContent=content;return n};
+let page=0;const pageSize=25;
+function render(){
+ const start=el('start').value,end=el('end').value,agent=el('agent').value,outcome=el('outcome').value,bad=Boolean(start&&end&&start>end);
+ el('warning').hidden=!bad;
+ const session=el('session').value;
+ const rows=bad?[]:data.filter(r=>(!session||session===r.session)&&(!start||r.day>=start)&&(!end||r.day<=end)&&(!agent||agent===r.agent)&&(!outcome||outcome===r.state));
+ const counts={done:0,error:0,unknown:0}, daily=new Map();let duration=0,timed=0,max=0;
+ for(const r of rows){counts[r.state]++;if(r.ms>=0){duration+=r.ms;timed++}if(!daily.has(r.day))daily.set(r.day,{done:0,error:0,unknown:0,n:0});const d=daily.get(r.day);d[r.state]++;max=Math.max(max,++d.n)}
+ text('count',rows.length);for(const k of keys)text(k,counts[k]);text('total',timed?sec(duration):'—');text('mean',timed?sec(duration/timed):'—');text('timed',`${timed} 项有用时记录`);text('matched',`显示 ${rows.length} / ${data.length} 项`);
+ const chart=document.createDocumentFragment();
+ for(const day of [...daily.keys()].sort().reverse()){
+   const d=daily.get(day),row=node('div',''),track=node('div',''),stack=node('div','');row.className='barrow';row.setAttribute('role','listitem');
+   const description=day+'：'+keys.map(k=>labels[k]+' '+d[k]).join('，');row.title=description;row.setAttribute('aria-label',description);
+   track.className='track';stack.className='stack';stack.style.width=(100*d.n/max)+'%';
+   for(const k of keys)if(d[k]){const s=node('i','');s.className=k;s.style.flexGrow=d[k];stack.append(s)}
+   track.append(stack);row.append(node('span',day),track,node('b',d.n));chart.append(row);
+ }
+ if(!daily.size)chart.append(node('span','暂无可绘制的调用记录。'));el('chart').replaceChildren(chart);
+ const pages=Math.ceil(rows.length/pageSize);page=Math.min(page,Math.max(0,pages-1));const body=document.createDocumentFragment();
+ for(const r of rows.slice(page*pageSize,(page+1)*pageSize)){const tr=node('tr',''),at=node('td',r.at.replace('T',' ').slice(0,19));at.title=r.at;const result=node('td',labels[r.state]);result.className='status '+r.state;const room=node('td',sessionLabel(r.session));room.className='sessionCell';room.title=room.textContent;tr.append(at,room,node('td',r.agent),node('td','#'+r.num),result,node('td',r.ms<0?'—':sec(r.ms)));body.append(tr)}
+ el('rows').replaceChildren(body);el('empty').hidden=!!rows.length;text('empty',bad?'请调整上方的日期。':data.length?'没有匹配的任务。可调整会话、日期、Agent 或执行结果，或重置筛选。':'导出时没有已调用的队列任务。');
+ el('pages').hidden=pages<2;text('page',`${page+1} / ${pages}`);el('prev').disabled=page===0;el('next').disabled=page+1>=pages;
+}
+const controls=['session','start','end','agent','outcome'];for(const id of controls)el(id).addEventListener('input',()=>{page=0;render()});
+el('reset').onclick=()=>{for(const id of controls)el(id).value='';page=0;render()};el('prev').onclick=()=>{page--;render()};el('next').onclick=()=>{page++;render()};render();
+</script></body></html>

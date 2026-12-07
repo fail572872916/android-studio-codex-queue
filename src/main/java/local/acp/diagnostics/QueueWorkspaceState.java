@@ -14,7 +14,9 @@ public final class QueueWorkspaceState implements PersistentStateComponent<Queue
 
     @Override public synchronized void loadState(QueueSnapshot state) { snapshot = state.copy(); }
 
-    synchronized void update(QueueSnapshot state) {
-        if (!snapshot.equals(state)) snapshot = state.copy();
+    synchronized boolean update(QueueSnapshot state) {
+        if (snapshot.equals(state)) return false;
+        snapshot = state.copy();
+        return true;
     }
 }

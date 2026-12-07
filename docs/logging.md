@@ -20,7 +20,8 @@
 | `QUEUE_DISPATCH` | 开始处理某项的原生提交；还需看提交返回及生命周期。 |
 | `SUBMIT_API Success` | 原生提交入口返回成功，不能单独判断任务已执行完成。 |
 | `UserQueryStarted` / `UserQueryFinished` / `STATUS READY` | 原生主任务开始、结束及会话状态；队列结合这些事件确认执行流程结束。 |
-| `WINDOW_HOLD` | 活动窗口不属于绑定项目，后续发送暂停，当前任务继续观察。 |
+| `WINDOW_HOLD` | 未检测到活动窗口，或活动窗口不属于绑定项目。暂缓后续发送，继续观察当前任务。 |
+| `WINDOW_RETURN_VERIFIED` | 回到原窗口，锁定的会话和 Agent 通过核对，原生任务已不再阻塞发送。重新计时，至少持续就绪两秒后才可能派发下一项。 |
 | `QUEUE_PAUSED` / `QUEUE_RESUMED` / `QUEUE_RESUME_REFUSED` | 后续发送已暂停、用户恢复成功或恢复条件不满足。 |
 | `QUEUE_FILE_HOLD` | 附件在原生提交前不可读，当前项尚未调用提交接口，需修复后手动恢复。 |
 | `QUEUE_RESTORED` | 工作区状态恢复，包含等待项和结果待核对项的数量。 |

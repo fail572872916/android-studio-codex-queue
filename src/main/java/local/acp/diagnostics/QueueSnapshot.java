@@ -9,7 +9,7 @@ import java.util.Objects;
 /** XML-serializable local data only. Session bindings and permission to send are never persisted. */
 public final class QueueSnapshot {
     static final int FORMAT = 1;
-    static final String PENDING = "pending", COMPLETED = "completed", UNCERTAIN = "uncertain";
+    static final String PENDING = "pending", COMPLETED = "completed", UNCERTAIN = "uncertain", NATIVE_ERROR = "native-error";
 
     public int format = FORMAT;
     public long sequence;
@@ -17,6 +17,7 @@ public final class QueueSnapshot {
     public List<String> draftFiles = new ArrayList<>();
     public List<Entry> tasks = new ArrayList<>();
     public boolean notificationsEnabled = true;
+    public boolean completionSoundEnabled = true;
 
     public static final class Entry {
         public long id;
@@ -24,6 +25,8 @@ public final class QueueSnapshot {
         public List<String> files = new ArrayList<>();
         // Unknown or missing dispositions must never turn an already-sent request into a pending task.
         public String disposition = UNCERTAIN;
+        public long elapsedMillis = -1; // Missing in older workspaces; zero is a valid observation.
+        public String reportId = "", submittedAt = "", reportAgent = "", reportSession = "";
 
         public Entry() {}
 
@@ -40,15 +43,18 @@ public final class QueueSnapshot {
             result.prompt = prompt;
             result.files = files == null ? null : new ArrayList<>(files);
             result.disposition = disposition;
+            result.elapsedMillis = elapsedMillis;
+            result.reportId = reportId; result.submittedAt = submittedAt; result.reportAgent = reportAgent; result.reportSession = reportSession;
             return result;
         }
 
         @Override public boolean equals(Object other) {
             return other instanceof Entry e && id == e.id && Objects.equals(prompt, e.prompt)
-                    && Objects.equals(files, e.files) && Objects.equals(disposition, e.disposition);
+                    && Objects.equals(files, e.files) && Objects.equals(disposition, e.disposition) && elapsedMillis == e.elapsedMillis
+                    && Objects.equals(reportId,e.reportId) && Objects.equals(submittedAt,e.submittedAt) && Objects.equals(reportAgent,e.reportAgent) && Objects.equals(reportSession,e.reportSession);
         }
 
-        @Override public int hashCode() { return Objects.hash(id, prompt, files, disposition); }
+        @Override public int hashCode() { return Objects.hash(id, prompt, files, disposition, elapsedMillis, reportId, submittedAt, reportAgent, reportSession); }
     }
 
     QueueSnapshot copy() {
@@ -60,6 +66,7 @@ public final class QueueSnapshot {
         result.tasks = tasks == null ? null : new ArrayList<>();
         if (tasks != null) for (var entry : tasks) result.tasks.add(entry == null ? null : entry.copy());
         result.notificationsEnabled = notificationsEnabled;
+        result.completionSoundEnabled = completionSoundEnabled;
         return result;
     }
 
@@ -78,11 +85,11 @@ public final class QueueSnapshot {
 
     @Override public boolean equals(Object other) {
         return other instanceof QueueSnapshot s && format == s.format && sequence == s.sequence
-                && notificationsEnabled == s.notificationsEnabled && Objects.equals(draft, s.draft)
+                && notificationsEnabled == s.notificationsEnabled && completionSoundEnabled == s.completionSoundEnabled && Objects.equals(draft, s.draft)
                 && Objects.equals(draftFiles, s.draftFiles) && Objects.equals(tasks, s.tasks);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(format, sequence, draft, draftFiles, tasks, notificationsEnabled);
+        return Objects.hash(format, sequence, draft, draftFiles, tasks, notificationsEnabled, completionSoundEnabled);
     }
 }
