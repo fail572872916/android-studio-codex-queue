@@ -19,10 +19,11 @@ class QueuePanelView extends JPanel {
     final JLabel statsDone=new JLabel(), statsCounts=new JLabel();
     final JProgressBar statsProgress=new JProgressBar();
     final JLabel room=new JLabel("项目："), pendingTitle=heading("等待队列",Mark.LIST), count=new JLabel("0 项"), shortcut=new JLabel();
-    final JTextArea current=text(1,false), input=new JTextArea(3,1){
+    final JTextArea current=text(1,false), hint=text(1,false), feedback=text(1,false);
+    final AttachmentTextArea input=new AttachmentTextArea(3,1){
         @Override protected void paintComponent(Graphics g){super.paintComponent(g);if(getDocument().getLength()!=0)return;
             Graphics marker=g.create();try{marker.setColor(infoColor(getForeground()));var in=getInsets();marker.drawString("输入任务说明…",in.left+1,in.top+marker.getFontMetrics().getAscent());}finally{marker.dispose();}}
-    }, hint=text(1,false), feedback=text(1,false);
+    };
     final DefaultListModel<SerialQueueState.Row> model=new DefaultListModel<>();
     final JList<SerialQueueState.Row> waiting=new JList<>(model);
     final JMenuItem batch=new JMenuItem("按行批量预排…"), history=new JMenuItem("查看本轮任务…"),
@@ -34,6 +35,7 @@ class QueuePanelView extends JPanel {
     private final CardLayout listCards=new CardLayout();
     private final JPanel listContainer=new JPanel(listCards);
     final JButton chooseFiles=button("添加文件…",Weight.QUIET);
+    final JButton paste=button("粘贴",Weight.QUIET);
     private List<Path> files=List.of();
     final DraftAttachments attachments=new DraftAttachments(this::detach);
     private boolean batchAllowed;
@@ -73,7 +75,8 @@ class QueuePanelView extends JPanel {
         shortcut.setText(mod==InputEvent.META_DOWN_MASK?"⌘ + Enter 入队":"Ctrl + Enter 入队");shortcut.setToolTipText("将整条说明和附件一起加入队列");
         var label=heading("新建任务",Mark.DRAFT);label.setLabelFor(input);
         var draft=flat(new BorderLayout(0,6));draft.setBorder(new EmptyBorder(9,12,12,12));draft.add(ends(label,shortcut),BorderLayout.NORTH);
-        input.setToolTipText(ClipboardImages.PASTE_HINT);input.setTransferHandler(new FilePasteHandler(input.getTransferHandler(),this::addFiles,this::notifyUser,()->clipboardDirectory));
+        input.configurePaste(this::addFiles,this::notifyUser,()->clipboardDirectory);
+        paste.setToolTipText(ClipboardImages.PASTE_HINT);paste.addActionListener(e->{input.paste();input.requestFocusInWindow();});
         chooseFiles.addActionListener(e->{JFileChooser fc=new JFileChooser(chooserRoot==null?null:chooserRoot.toFile());fc.setDialogTitle("为这条任务添加文件");fc.setFileSelectionMode(JFileChooser.FILES_ONLY);fc.setMultiSelectionEnabled(true);if(fc.showOpenDialog(this)==JFileChooser.APPROVE_OPTION){addFiles(java.util.Arrays.stream(fc.getSelectedFiles()).map(java.io.File::toPath).toList());input.requestFocusInWindow();}});
         input.setBorder(new EmptyBorder(3,4,3,4));var entry=new JScrollPane(input,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);entry.setBorder(null);entry.setViewportBorder(null);
         // A single editing surface groups the instruction, its files and the enqueue action.
@@ -82,7 +85,7 @@ class QueuePanelView extends JPanel {
         };card.setOpaque(false);card.setBorder(new EmptyBorder(6,6,6,6));card.add(entry,BorderLayout.NORTH);
         input.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){card.repaint();}public void focusLost(FocusEvent e){card.repaint();}});
         attachments.setBorder(new EmptyBorder(3,0,1,0));card.add(attachments);
-        var actions=ends(inline(chooseFiles),addTask);actions.setBorder(new EmptyBorder(4,0,0,0));card.add(actions,BorderLayout.SOUTH);
+        var actions=ends(inline(chooseFiles,paste),addTask);actions.setBorder(new EmptyBorder(4,0,0,0));card.add(actions,BorderLayout.SOUTH);
         draft.add(card);draft.add(feedback,BorderLayout.SOUTH);feedback.setVisible(false);
         var delivery=band(new BorderLayout(0,3));delivery.setBorder(new EmptyBorder(6,12,7,12));
         var statusLine=inline(heading("自动发送",Mark.CONTROLS),Box.createHorizontalStrut(7),status);
@@ -144,7 +147,7 @@ class QueuePanelView extends JPanel {
     private void fileSelectionChanged(){attachments.showFiles(files);setBatchAllowed(batchAllowed);chooseFiles.setEnabled(canCompose&&hasCapacity&&files.size()<TaskFiles.MAX);revalidate();repaint();draftListener.run();}
     void setBatchAllowed(boolean b){batchAllowed=b;batch.setEnabled(b&&files.isEmpty());batch.setToolTipText(files.isEmpty()?null:"附有文件时，请使用「加入队列」作为一条任务发送。");}
     private void composeChange(){addTask.setEnabled(canCompose&&hasCapacity&&!input.getText().isBlank());draftListener.run();}
-    void setCompose(boolean editable,boolean capacity){canCompose=editable;hasCapacity=capacity;input.setEnabled(editable);chooseFiles.setEnabled(editable&&capacity&&files.size()<TaskFiles.MAX);attachments.setEditable(editable);addTask.setToolTipText(capacity?null:"本轮已满，可移除等待项或结束本轮。");composeChange();selection();}
+    void setCompose(boolean editable,boolean capacity){canCompose=editable;hasCapacity=capacity;input.setEnabled(editable);paste.setEnabled(editable);chooseFiles.setEnabled(editable&&capacity&&files.size()<TaskFiles.MAX);attachments.setEditable(editable);addTask.setToolTipText(capacity?null:"本轮已满，可移除等待项或结束本轮。");composeChange();selection();}
     private void selection(){int i=waiting.getSelectedIndex();edits.setVisible(i>=0);up.setEnabled(canCompose&&i>0);down.setEnabled(canCompose&&i>=0&&i+1<model.size());edit.setEnabled(canCompose&&i>=0);remove.setEnabled(canCompose&&i>=0);detail.setEnabled(i>=0);}
     void rows(List<SerialQueueState.Row> rows){
         var pending=rows.stream().filter(SerialQueueState.Row::pending).toList();var selected=waiting.getSelectedValue();

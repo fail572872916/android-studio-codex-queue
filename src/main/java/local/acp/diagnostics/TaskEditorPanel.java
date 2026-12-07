@@ -9,7 +9,7 @@ import javax.swing.*;
 
 /** Separate editor so cancelling an edit never overwrites the new-task draft. */
 final class TaskEditorPanel extends JPanel {
-    final JTextArea instruction = new JTextArea(7, 36);
+    final AttachmentTextArea instruction = new AttachmentTextArea(7, 36);
     final JButton chooseFiles = new JButton("添加文件…");
     final DraftAttachments attachments = new DraftAttachments(this::removeFile);
     final JLabel feedback = new JLabel();
@@ -23,15 +23,18 @@ final class TaskEditorPanel extends JPanel {
         instruction.setText(task.prompt());
         instruction.setCaretPosition(0);
         instruction.getAccessibleContext().setAccessibleName("编辑等待任务：任务说明");
-        instruction.setToolTipText(ClipboardImages.PASTE_HINT);
-        instruction.setTransferHandler(new FilePasteHandler(instruction.getTransferHandler(), this::addFiles, this::notice, () -> clipboardDirectory));
+        instruction.configurePaste(this::addFiles, this::notice, () -> clipboardDirectory);
         add(new JLabel("保存后保留原编号和顺序；原来的新建任务草稿不受影响。"), BorderLayout.NORTH);
         var scroll = new JScrollPane(instruction);
         scroll.setPreferredSize(new Dimension(440, 160));
         add(scroll);
         var lower = new JPanel(new BorderLayout(0, 6));
         lower.add(attachments, BorderLayout.NORTH);
-        lower.add(chooseFiles, BorderLayout.WEST);
+        var paste = new JButton("粘贴");
+        paste.setToolTipText(ClipboardImages.PASTE_HINT);
+        paste.addActionListener(e -> { instruction.paste(); instruction.requestFocusInWindow(); });
+        var buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
+        buttons.add(chooseFiles); buttons.add(paste); lower.add(buttons, BorderLayout.WEST);
         lower.add(feedback, BorderLayout.SOUTH);
         add(lower, BorderLayout.SOUTH);
         feedback.putClientProperty("html.disable", true);

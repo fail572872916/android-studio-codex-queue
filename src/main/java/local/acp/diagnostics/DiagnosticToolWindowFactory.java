@@ -45,7 +45,7 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.6.0-rc9";
+   static final String VERSION = "0.6.0-rc10";
    static final String NOTIFICATION_GROUP = "Codex Queue";
    private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
 

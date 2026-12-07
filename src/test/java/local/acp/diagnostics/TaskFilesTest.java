@@ -88,6 +88,29 @@ public final class TaskFilesTest {
         int original = 0x80C715BC;
         pixels.setRGB(6, 4, original);
         var image = screenshot(pixels);
+        var clipboard = new java.util.concurrent.atomic.AtomicReference<Transferable>(image);
+        var input = new AttachmentTextArea(2, 20) {
+            @Override Transferable readClipboard() { return clipboard.get(); }
+        };
+        var attached = new ArrayList<Path>();
+        input.configurePaste(attached::addAll, s -> {}, () -> directory);
+        var provider = new java.util.concurrent.atomic.AtomicReference<com.intellij.ide.PasteProvider>();
+        input.uiDataSnapshot(proxy(com.intellij.openapi.actionSystem.DataSink.class, (p,m,a) -> {
+            if (a[0] == com.intellij.openapi.actionSystem.PlatformDataKeys.PASTE_PROVIDER) provider.set((com.intellij.ide.PasteProvider)a[1]);
+            return null;
+        }));
+        var ctx = com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT;
+        check(provider.get().isPasteEnabled(ctx), "IDE Paste is enabled for the focused attachment field");
+        provider.get().performPaste(ctx);
+        check(attached.size()==1 && ImageIO.read(attached.getFirst().toFile()).getRGB(6,4)==original, "IDE paste provider attaches the image exactly once");
+        ClipboardImages.discard(attached.getFirst());
+        clipboard.set(new StringSelection("replacement"));
+        input.setText("old"); input.selectAll();
+        var key = KeyStroke.getKeyStroke(System.getProperty("os.name", "").startsWith("Mac") ? "meta V" : "ctrl V");
+        input.getActionMap().get(input.getInputMap().get(key)).actionPerformed(new java.awt.event.ActionEvent(input,0,"paste"));
+        check(input.getText().equals("replacement") && attached.size()==1, "focused platform shortcut pastes text at the selection exactly once");
+        input.setEnabled(false); clipboard.set(image); provider.get().performPaste(ctx);
+        check(!provider.get().isPasteEnabled(ctx) && attached.size()==1, "disabled draft refuses IDE paste");
         var queue = new SerialQueueState(new AtomicBoolean());
         var view = new QueuePanelView();
         view.clipboardDirectory = directory;
