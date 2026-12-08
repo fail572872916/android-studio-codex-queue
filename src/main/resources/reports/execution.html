@@ -27,7 +27,7 @@ for(const k of new Set(data.map(r=>r.session)))el('session').add(new Option(sess
 const days=[...new Set(data.map(r=>r.day))].sort();
 el('scope').textContent=data.length?`${days[0]} 至 ${days[days.length-1]}，文件内共 ${data.length} 次调用。`:'此文件没有任务记录。';
 for(const a of [...new Set(data.map(r=>r.agent))].sort())el('agent').add(new Option(a,a));
-const sec=n=>(n/1000).toFixed(3)+' 秒', text=(id,s)=>{el(id).textContent=s}, node=(tag,content)=>{const n=document.createElement(tag);n.textContent=content;return n};
+const sec=n=>{n=Math.round(n);const h=Math.floor(n/3600000),m=Math.floor(n/60000)%60,s=(n%60000/1000).toFixed(3);return (h?h+' 小时 ':'')+(h||m?m+' 分 ':'')+s+' 秒'}, text=(id,s)=>{el(id).textContent=s}, node=(tag,content)=>{const n=document.createElement(tag);n.textContent=content;return n};
 let page=0;const pageSize=25;
 function render(){
  const start=el('start').value,end=el('end').value,agent=el('agent').value,outcome=el('outcome').value,bad=Boolean(start&&end&&start>end);

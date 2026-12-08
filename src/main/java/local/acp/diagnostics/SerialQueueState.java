@@ -619,8 +619,7 @@ final class SerialQueueState {
       for (Row row : rows()) {
          Task task = tasks.stream().filter(t -> t.id == row.id()).findFirst().orElseThrow();
          out.append('#').append(row.id()).append("  ").append(row.phase());
-         if (task.elapsedMillis >= 0) out.append("  ·  用时 ").append(task.elapsedMillis < 1000
-               ? task.elapsedMillis + " 毫秒" : String.format(java.util.Locale.ROOT, "%.1f 秒", task.elapsedMillis / 1000.0));
+         if (task.elapsedMillis >= 0) out.append("  ·  用时 ").append(ExecutionReport.duration(task.elapsedMillis));
          out.append('\n').append(detail(row.id())).append("\n\n");
       }
       return out.isEmpty() ? "本轮还没有任务。" : out.toString().stripTrailing();

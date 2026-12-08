@@ -45,7 +45,7 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.6.0-rc10";
+   static final String VERSION = "0.6.0-rc12";
    static final String NOTIFICATION_GROUP = "Codex Queue";
    private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
 
@@ -305,7 +305,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
 
       private synchronized void enableQueue(){
          String path=project.getBasePath();Window f=WindowManager.getInstance().getFrame(project);
-         if(!ProjectRunAccess.BUILD.equals(build)||!layoutOK()||ProjectRunAccess.path(path)==null||f==null||WindowScope.focus(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),f)!=SerialQueueState.Focus.BOUND||!AgentProjectTrust.INSTANCE.isAgentAllowed(project)){
+         if(!ProjectRunAccess.supportsBuild(build)||!layoutOK()||ProjectRunAccess.path(path)==null||f==null||WindowScope.focus(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),f)!=SerialQueueState.Focus.BOUND||!AgentProjectTrust.INSTANCE.isAgentAllowed(project)){
             notifyUser("无法启用：请核对 IDE 版本、当前项目窗口和原生 Agent 的项目信任。");return;
          }
          if(PROJECT_OWNER.get()!=null){notifyUser("另一项目已启用队列。请先在原窗口结束本轮。");return;}
@@ -660,7 +660,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          }
 
          boolean var14 = !this.disposed && !this.project.isDisposed() && this.observation.isActive() && this.binding != null && Objects.equals(this.binding.id(), var4);
-         return new SingleSubmissionState.Guard(var1, var14, ProjectRunAccess.BUILD.equals(this.build), var3 != null && this.listenedManager == var3 && this.listener != null, this.sessionPin.effectiveId(), var4, var5, var6, var7, var1 && var14 && AgentProjectTrust.INSTANCE.isAgentAllowed(this.project));
+         return new SingleSubmissionState.Guard(var1, var14, ProjectRunAccess.supportsBuild(this.build), var3 != null && this.listenedManager == var3 && this.listener != null, this.sessionPin.effectiveId(), var4, var5, var6, var7, var1 && var14 && AgentProjectTrust.INSTANCE.isAgentAllowed(this.project));
       }
 
       private void refreshTasks(){
@@ -669,10 +669,10 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          status.showDelivery(halted?QueueStyle.Delivery.STOPPED:running?(queue.paused()?QueueStyle.Delivery.PAUSED:queue.windowHold()?QueueStyle.Delivery.WINDOW_WAIT:QueueStyle.Delivery.ON):QueueStyle.Delivery.OFF);
          boolean bound=access.enabled()||previewing;String session=roomTitle!=null?roomTitle:(sessionPin.target()==null?null:"会话 "+sessionPin.target().substring(0,Math.min(8,sessionPin.target().length())));
          String label=bound&&session!=null?session:project.getName();room.setText((bound&&session!=null?"会话：":"项目：")+(label.length()>32?label.substring(0,32)+"…":label));room.setToolTipText(label);
-         mode.setText(halted?"结束本轮…":running?(queue.paused()?"恢复发送":"暂停后续"):"启用队列…");mode.setEnabled(!disposed&&!previewing&&ProjectRunAccess.BUILD.equals(build));
+         mode.setText(halted?"结束本轮…":running?(queue.paused()?"恢复发送":"暂停后续"):"启用队列…");mode.setEnabled(!disposed&&!previewing&&ProjectRunAccess.supportsBuild(build));
          var a=queue.current();String body=a!=null?a.prompt().strip().replaceAll("\\s+"," "):running&&"RUNNING".equals(lastStatus)?"原生会话中的当前任务":"当前没有队列任务执行";
          if(halted&&a!=null)body="已停止关联，请核对原生任务";current.setText(body.length()>64?body.substring(0,64)+"…":body);current.setToolTipText(a==null?null:"完整内容见 更多 → 查看本轮任务");
-         String help=!ProjectRunAccess.BUILD.equals(build)?"此 IDE build 不受支持。":halted?"已停止发送。原因："+Objects.toString(queue.haltReason(),"观察已停止"):queue.windowHold()?"回到原窗口后，原会话就绪会自动续发。":running?(queue.paused()?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。 "):"可先暂存任务；启用前不会发送。";hint.setText(help);hint.setToolTipText(help);
+         String help=!ProjectRunAccess.supportsBuild(build)?"此 IDE build 不受支持。":halted?"已停止发送。原因："+Objects.toString(queue.haltReason(),"观察已停止"):queue.windowHold()?"回到原窗口后，原会话就绪会自动续发。":running?(queue.paused()?"加入后只暂存，恢复后再发送。":"按顺序自动发送；空闲时加入会直接执行。 "):"可先暂存任务；启用前不会发送。";hint.setText(help);hint.setToolTipText(help);
          setCompose(!disposed&&!halted&&!previewing,queue.size()<SerialQueueState.MAX_TASKS);
          setBatchAllowed(!disposed&&!previewing&&queue.canStageBatch());end.setEnabled(!disposed&&!previewing&&(access.enabled()||queue.size()>0||!input.getText().isEmpty()||!draftFiles().isEmpty()||!persistenceWritable));history.setEnabled(queue.size()>0);
          saveQueue();

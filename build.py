@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 EXPECTED_BUILD = "AI-262.10968.63.2623.17021952"
+SUPPORTED_BUILDS = (EXPECTED_BUILD, "AI-262.10968.63.2623.17128235")  # CI still downloads the pinned RC 2 SDK.
 ROOT = Path(__file__).resolve().parent
 
 
@@ -39,8 +40,8 @@ def run(*args):
 def build(args):
     ide, info = find_ide(args.ide_home)
     actual = f"{info['productCode']}-{info['buildNumber']}"
-    if actual != EXPECTED_BUILD:
-        raise ValueError(f"This build requires {EXPECTED_BUILD}; found {actual}.")
+    if actual not in SUPPORTED_BUILDS:
+        raise ValueError(f"Supported Android Studio builds: {', '.join(SUPPORTED_BUILDS)}; found {actual}.")
     runtime = ide / "jbr"
     if (runtime / "Contents/Home").is_dir():
         runtime = runtime / "Contents/Home"

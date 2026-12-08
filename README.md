@@ -14,18 +14,20 @@
 
 | 项目 | 当前范围 |
 | --- | --- |
-| 插件版本 | `0.6.0-rc10`（支持直接粘贴截图；保留切窗自动续发、按会话筛选及导出统计） |
-| IDE | Android Studio Rabbit 3 · 2026.2.3 RC 2 |
-| 完整 build | `AI-262.10968.63.2623.17021952`（可在 **Help → About** 核对） |
+| 插件版本 | `0.6.0-rc12`（支持直接粘贴截图；保留切窗自动续发、按会话筛选及导出统计） |
+| IDE | Android Studio Rabbit 3 · 2026.2.3（以下两个完整 build） |
+| 完整 build | `AI-262.10968.63.2623.17021952`、`AI-262.10968.63.2623.17128235`（可在 **Help → About** 核对） |
 | Agent | 原生 Codex ACP（`codex-acp`，开发环境为 `2.12.1`）或 Built-in Agent（`android-studio-agent-v2`）；需先完成各自配置 |
 
 插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。`0.6.0-rc2` 补入 rc9 分支的 Built-in Agent 支持；`0.6.0-rc1` 仍仅支持 Codex ACP。启用时同时锁定会话和 Agent，切换任一项都会停止后续发送并保留等待项。
+
+`0.6.0-rc12` 已在 Windows 的 `17128235` build 上通过编译和自动化检查；该 build 上的 IDE 实际加载和 Agent 发送仍待验收。详情见 [rc12 验证记录](docs/validation/2026-12-08-rc12.md)。
 
 rc2 在 macOS arm64 的全部 18 组检查通过，恢复、编辑和通知用例分别覆盖两种 Agent 身份。隔离 IDE 的真实 Codex 回归与 [Mac Built-in 实测](docs/validation/2026-12-03-rc2-macos-built-in.md)均验证了正确回复和单次提交；Built-in 中 B 在 A 运行时入队，在 A 结束并回到 READY 的 `3.995` 秒后自动发送。后续[新项目附件实测](docs/validation/2026-12-05-rc2-built-in-attachments.md)通过了两份文本附件（含中文文件名）读取与同会话上下文衔接；复测 B 在 A 运行时入队，在 READY 后 `2.002` 秒自动发送，无重复提交。用户反馈的 [Windows 实测](docs/validation/2026-12-03-rc2-windows.md)也已确认 Built-in 文本队列支持运行中追加、串行发送且无重复提交；复测回复正确，首轮回复不符合预期的记录也予以保留。Windows 附件、图像或二进制附件及构建任务等范围仍待验证。完整范围见 [rc2 验证记录](docs/validation/2026-12-03-rc2.md)和 [rc2 说明](docs/releases/0.6.0-rc2.md)。
 
 ## 安装
 
-1. 准备 `acp-session-diagnostics-0.6.0-rc10.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成，或下载对应提交的[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
+1. 准备 `acp-session-diagnostics-0.6.0-rc12.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成，或下载对应提交的[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
 2. 建议先用独立的 Android Studio 测试实例。打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择安装包，不用解压，按 IDE 提示应用。
 3. 打开项目和已完成配置的原生 Codex ACP 或 Built-in Agent 会话，在右侧工具窗口栏点 **Codex 队列**。找不到入口时，按 **Ctrl+Shift+A** 搜索 **添加到 Codex 队列**。
 

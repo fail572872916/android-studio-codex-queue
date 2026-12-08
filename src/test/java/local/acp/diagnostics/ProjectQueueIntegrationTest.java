@@ -9,7 +9,7 @@ public final class ProjectQueueIntegrationTest {
     private static final String ROOT = Path.of("my-app").toAbsolutePath().toString();
     private static final String OTHER = Path.of("other", "my-app").toAbsolutePath().toString();
     private static final Object FRAME = new Object();
-    private static final String BUILD = ProjectRunAccess.BUILD;
+    private static final String BUILD = "AI-262.10968.63.2623.17128235";
     private static SingleSubmissionState.Guard guard(ProjectRunAccess access, SessionPinState pin, String status) {
         return new SingleSubmissionState.Guard(access.allows(ROOT,FRAME), true, true, true, pin.effectiveId(),
                 "conversation", "codex-acp", "codex-acp", status, true);
@@ -19,6 +19,7 @@ public final class ProjectQueueIntegrationTest {
         var second = new ProjectRunAccess(owner); var pin = new SessionPinState();
         var queue = new SerialQueueState(new AtomicBoolean()); long q = SerialQueueState.QUIET_NANOS;
         check(!access.enabled() && !access.allows(ROOT,FRAME), "new panel has no project permission");
+        check(ProjectRunAccess.supportsBuild("AI-262.10968.63.2623.17021952"), "RC 2 remains supported");
         check(!access.enable(BUILD, ROOT,OTHER, FRAME,true,true), "project changed during confirmation");
         check(!access.enable(BUILD, "my-app","my-app",FRAME,true,true), "relative path cannot bind a project");
         check(!access.enable(BUILD.replace("AI-","IU-"),ROOT,ROOT,FRAME,true,true), "wrong IDE product rejected");

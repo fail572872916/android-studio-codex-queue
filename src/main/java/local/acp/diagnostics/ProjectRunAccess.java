@@ -6,7 +6,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** An opt-in belongs to this panel, this open project and its window. Nothing is persisted. */
 final class ProjectRunAccess {
-    static final String BUILD = "AI-262.10968.63.2623.17021952";
+    static boolean supportsBuild(String build) {
+        return "AI-262.10968.63.2623.17021952".equals(build) || "AI-262.10968.63.2623.17128235".equals(build);
+    }
     private final AtomicReference<ProjectRunAccess> owner;
     private Path root;
     private Object frame;
@@ -21,7 +23,7 @@ final class ProjectRunAccess {
 
     boolean enable(String build, String confirmed, String current, Object currentFrame, boolean trusted, boolean layoutOK) {
         Path chosen = path(confirmed);
-        if (!BUILD.equals(build) || !trusted || !layoutOK || chosen == null || !chosen.equals(path(current))
+        if (!supportsBuild(build) || !trusted || !layoutOK || chosen == null || !chosen.equals(path(current))
                 || currentFrame == null || !owner.compareAndSet(null, this)) return false;
         root = chosen;
         frame = currentFrame;

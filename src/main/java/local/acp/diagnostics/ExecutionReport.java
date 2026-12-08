@@ -6,6 +6,7 @@ import static local.acp.diagnostics.QueueSnapshot.*;
 
 final class ExecutionReport {
     static final String[] HEADINGS={"提交日期","Agent","会话","已调用","流程完成","异常/取消","未确认","有用时的任务","总用时(秒)","平均用时(秒)"};
+    static final String[] DISPLAY_HEADINGS={"提交日期","Agent","会话","已调用","流程完成","异常/取消","未确认","有用时的任务","总用时","平均用时"};
     record Group(LocalDate day, NativeAgent agent,String session) {}
     static final class Totals {
         int completed, error, unknown, timed; double ms;
@@ -16,6 +17,7 @@ final class ExecutionReport {
         int count(){return completed+error+unknown;}
         String[] row(Group g,Map<String,String> titles){return new String[]{g.day.toString(),g.agent.label,ReportSession.label(g.session,titles.get(g.session)),""+count(),""+completed,""+error,""+unknown,""+timed,
                 timed==0?"":seconds(ms),timed==0?"":seconds(ms/timed)};}
+        String[] displayRow(Group g,Map<String,String> titles){var r=row(g,titles);r[8]=timed==0?"—":duration(ms);r[9]=timed==0?"—":duration(ms/timed);return r;}
     }
     final List<ProjectReportStore.Sample> records;
     final Map<Group,Totals> daily = new LinkedHashMap<>();
@@ -31,6 +33,13 @@ final class ExecutionReport {
         for(var s:records){daily.computeIfAbsent(new Group(s.at().toLocalDate(),s.agent(),s.session()),k->new Totals()).add(s);total.add(s);}
     }
     static String seconds(double ms){return String.format(Locale.ROOT,"%.3f",ms/1000);}
+    static String duration(double millis){
+        long ms=Math.round(millis), hours=ms/3_600_000, minutes=(ms/60_000)%60, remaining=ms%60_000;
+        var out=new StringBuilder();
+        if(hours>0)out.append(hours).append(" 小时 ");
+        if(hours>0||minutes>0)out.append(minutes).append(" 分 ");
+        return out.append(String.format(Locale.ROOT,"%.3f 秒",remaining/1000.0)).toString();
+    }
     String csv(boolean detail) {return csv(detail,Map.of());}
     String csv(boolean detail,Map<String,String> titles) {
         // Labels containing opt-in titles always start with the fixed 会话 prefix, including in Excel.

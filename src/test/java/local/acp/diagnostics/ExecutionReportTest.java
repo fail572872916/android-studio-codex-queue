@@ -11,6 +11,8 @@ public final class ExecutionReportTest {
     static SerialQueueState queue(){return new SerialQueueState(new AtomicBoolean());}
     static SingleSubmissionState.Guard guard(NativeAgent a){return new SingleSubmissionState.Guard(true,true,true,true,"private-room","private-room",a.id,a.id,"READY",true);}
     public static void main(String[] args) throws Exception {
+        check(ExecutionReport.duration(5943964).equals("1 小时 39 分 3.964 秒") && ExecutionReport.duration(1188793).equals("19 分 48.793 秒"),"long durations use hours, minutes and precise seconds");
+        check(ExecutionReport.duration(0).equals("0.000 秒") && ExecutionReport.duration(59999.6).equals("1 分 0.000 秒") && ExecutionReport.duration(3600000).equals("1 小时 0 分 0.000 秒"),"zero and rounding boundaries stay correct");
         long t=SerialQueueState.QUIET_NANOS; var store=new ProjectReportStore();var a=queue();var b=queue();
         var g=guard(NativeAgent.CODEX);a.add("private A");a.add("private unsent");a.begin(g);a.takeNext(g,0);var d=a.takeNext(g,t);
         store.observe(snap(a));check(store.samples().isEmpty(),"reservation or staged work must not count");

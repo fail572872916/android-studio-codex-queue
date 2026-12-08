@@ -43,7 +43,7 @@ final class ReportPanel extends JPanel {
         var facets=new JPanel(new FlowLayout(FlowLayout.LEADING,4,0));facets.add(agents);facets.add(sessions);facets.add(results);facets.add(refresh);
         from.getAccessibleContext().setAccessibleName("起始日期 yyyy-MM-dd");to.getAccessibleContext().setAccessibleName("结束日期 yyyy-MM-dd");
         var top=new JPanel(new BorderLayout(0,7));top.add(filters,BorderLayout.NORTH);top.add(facets);top.add(summary,BorderLayout.SOUTH);add(top,BorderLayout.NORTH);
-        table.setFillsViewportHeight(true);table.setPreferredScrollableViewportSize(new Dimension(810,210));
+        table.setFillsViewportHeight(true);table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);table.setPreferredScrollableViewportSize(new Dimension(900,210));
         table.getAccessibleContext().setAccessibleName("按日期、Agent 和会话分组的项目报表");add(new JScrollPane(table));
         exportTitles.setToolTipText("默认只导出会话代号；勾选会将 IDE 已加载的标题写入所选导出文件");
         var buttons=new JPanel(new FlowLayout(FlowLayout.TRAILING,4,0));buttons.add(exportTitles);buttons.add(web);buttons.add(daily);buttons.add(detail);
@@ -84,13 +84,20 @@ final class ReportPanel extends JPanel {
         } catch (DateTimeException ex) {
             summary.setText("请输入 yyyy-MM-dd，起始日期不能晚于结束日期。");report=null;
         }
-        var model=new DefaultTableModel(ExecutionReport.HEADINGS,0){@Override public boolean isCellEditable(int r,int c){return false;}};
+        var model=new DefaultTableModel(ExecutionReport.DISPLAY_HEADINGS,0){@Override public boolean isCellEditable(int r,int c){return false;}};
         if(report!=null){
-            report.daily.forEach((g,t)->model.addRow(t.row(g,titles)));var t=report.total;
+            report.daily.forEach((g,t)->model.addRow(t.displayRow(g,titles)));var t=report.total;
             summary.setText(t.count()==0?"没有匹配的调用记录。可放宽筛选条件，或在后续任务执行后刷新。":
-                    "已调用 "+t.count()+"     流程完成 "+t.completed+"     异常/取消 "+t.error+"     未确认 "+t.unknown+"     平均原生用时 "+(t.timed==0?"—":ExecutionReport.seconds(t.ms/t.timed)+" 秒"));
+                    "已调用 "+t.count()+"     流程完成 "+t.completed+"     异常/取消 "+t.error+"     未确认 "+t.unknown+"     平均原生用时 "+(t.timed==0?"—":ExecutionReport.duration(t.ms/t.timed)));
         }
-        table.setModel(model);table.getColumnModel().getColumn(2).setPreferredWidth(185);boolean any=report!=null&&!report.records.isEmpty();web.setEnabled(any);detail.setEnabled(any);daily.setEnabled(any);exportTitles.setEnabled(any&&report.records.stream().anyMatch(r->titles.containsKey(r.session())));return any;
+        table.setModel(model);table.getColumnModel().getColumn(2).setPreferredWidth(185);
+        var metrics=table.getFontMetrics(table.getFont());
+        for(int col:new int[]{0,8,9}){
+            int width=metrics.stringWidth(model.getColumnName(col));
+            for(int row=0;row<model.getRowCount();row++)width=Math.max(width,metrics.stringWidth(model.getValueAt(row,col).toString()));
+            table.getColumnModel().getColumn(col).setPreferredWidth(width+16);
+        }
+        boolean any=report!=null&&!report.records.isEmpty();web.setEnabled(any);detail.setEnabled(any);daily.setEnabled(any);exportTitles.setEnabled(any&&report.records.stream().anyMatch(r->titles.containsKey(r.session())));return any;
     }
     private void export(Format format){
         if(!refresh())return;

@@ -199,7 +199,7 @@ public final class SerialQueueStateTest {
         var xml=com.intellij.util.xmlb.XmlSerializer.serialize(q.snapshot("",List.of(),true,true));
         var restored=SerialQueueState.restore(com.intellij.util.xmlb.XmlSerializer.deserialize(xml,QueueSnapshot.class));
         check(restored.stats().equals(expected) && restored.pendingCount()==1, "error stays terminal after XML restore");
-        check(restored.historyText().contains("用时 1.5 秒") && restored.historyText().contains("用时 40 毫秒"),"measured native duration survives XML restore");
+        check(restored.historyText().contains("用时 1.500 秒") && restored.historyText().contains("用时 0.040 秒"),"measured native duration survives XML restore");
         var lost=create();var invoked=first(lost);lost.started(invoked,"A");lost.halt("会话切换");
         var unknown=new SerialQueueState.Stats(1,0,0,0,1);
         check(lost.stats().equals(unknown) && !lost.historyText().contains("用时"),"missing finish is uncertain with no manufactured duration");
