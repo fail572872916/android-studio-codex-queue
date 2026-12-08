@@ -12,7 +12,7 @@ import static local.acp.diagnostics.QueueStyle.*;
 /** Native components only; use the IDE's current look and feel, colors and font sizes. */
 class QueuePanelView extends JPanel {
     final JButton mode=button("",Weight.OUTLINE), more=button("更多…",Weight.QUIET), addTask=button("加入队列",Weight.PRIMARY),
-            up=button("上移",Weight.QUIET), down=button("下移",Weight.QUIET), edit=button("编辑",Weight.QUIET), remove=button("移除",Weight.QUIET), detail=button("详情",Weight.QUIET);
+            up=button("上移",Weight.QUIET), down=button("下移",Weight.QUIET), edit=button("编辑",Weight.OUTLINE), remove=button("移除",Weight.OUTLINE), detail=button("详情",Weight.QUIET);
     final Badge status=new Badge();
     final JButton statsDetails=button("明细",Weight.QUIET);
     final JButton projectReport=button("项目报表",Weight.OUTLINE);
@@ -108,14 +108,17 @@ class QueuePanelView extends JPanel {
         statsDetails.getAccessibleContext().setAccessibleName("查看本轮任务明细和执行用时");
         statsDetails.addActionListener(e->history.doClick(0));
         showStats(new SerialQueueState.Stats(0,0,0,0,0));
-        mid.add(stack(stats,stack(active,ends(pendingTitle,count),7),8),BorderLayout.NORTH);
+        var tools=new GridBagConstraints();tools.gridy=0;tools.fill=GridBagConstraints.HORIZONTAL;tools.weightx=1;
+        for(var b:new JButton[]{up,down,edit,remove,detail}){edits.add(b,tools);tools.insets=new Insets(0,4,0,0);}
+        edits.setBorder(new EmptyBorder(3,0,1,0));
+        var pendingHeader=stack(ends(pendingTitle,count),edits,3);
+        mid.add(stack(stats,stack(active,pendingHeader,7),8),BorderLayout.NORTH);
         waiting.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);waiting.getAccessibleContext().setAccessibleName("等待队列");
         waiting.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> list,Object value,int i,boolean sel,boolean focus){super.getListCellRendererComponent(list,"",i,sel,focus);plain(this);var r=(SerialQueueState.Row)value;setText((i<9?"0":"")+(i+1)+"    "+r.preview());setBorder(BorderFactory.createCompoundBorder(getBorder(),new EmptyBorder(6,8,6,8)));return this;}});
         var scroll=new JScrollPane(waiting,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);scroll.setBorder(null);listContainer.add(scroll,"list");
         var empty=new JLabel("暂无等待任务",SwingConstants.CENTER);empty.setOpaque(true);empty.setBackground(waiting.getBackground());empty.setForeground(infoColor(waiting.getForeground()));listContainer.add(empty,"empty");
         listContainer.setBorder(BorderFactory.createLineBorder(color("Component.borderColor",color("Separator.foreground",getForeground()))));listContainer.setMinimumSize(new Dimension(1,waiting.getFontMetrics(waiting.getFont()).getHeight()+18));mid.add(listContainer);
-        var tools=new GridBagConstraints();tools.gridy=0;tools.fill=GridBagConstraints.HORIZONTAL;tools.weightx=1;
-        for(var b:new JButton[]{up,down,edit,remove,detail}){edits.add(b,tools);tools.insets=new Insets(0,4,0,0);}mid.add(edits,BorderLayout.SOUTH);surface.add(mid);
+        surface.add(mid);
         var menu=new JPopupMenu();menu.add(batch);menu.add(history);menu.addSeparator();menu.add(notifications);menu.add(completionSound);menu.add(previewSound);menu.addSeparator();menu.add(diagnostics);menu.add(copy);menu.addSeparator();menu.add(end);more.addActionListener(e->menu.show(more,0,more.getHeight()));
         notifications.addItemListener(e->refreshSoundControls());
         completionSound.addItemListener(e->refreshSoundControls());
@@ -148,7 +151,8 @@ class QueuePanelView extends JPanel {
     void setBatchAllowed(boolean b){batchAllowed=b;batch.setEnabled(b&&files.isEmpty());batch.setToolTipText(files.isEmpty()?null:"附有文件时，请使用「加入队列」作为一条任务发送。");}
     private void composeChange(){addTask.setEnabled(canCompose&&hasCapacity&&!input.getText().isBlank());draftListener.run();}
     void setCompose(boolean editable,boolean capacity){canCompose=editable;hasCapacity=capacity;input.setEnabled(editable);paste.setEnabled(editable);chooseFiles.setEnabled(editable&&capacity&&files.size()<TaskFiles.MAX);attachments.setEditable(editable);addTask.setToolTipText(capacity?null:"本轮已满，可移除等待项或结束本轮。");composeChange();selection();}
-    private void selection(){int i=waiting.getSelectedIndex();edits.setVisible(i>=0);up.setEnabled(canCompose&&i>0);down.setEnabled(canCompose&&i>=0&&i+1<model.size());edit.setEnabled(canCompose&&i>=0);remove.setEnabled(canCompose&&i>=0);detail.setEnabled(i>=0);}
+    private void selection(){int i=waiting.getSelectedIndex();up.setEnabled(canCompose&&i>0);down.setEnabled(canCompose&&i>=0&&i+1<model.size());edit.setEnabled(canCompose&&i>=0);remove.setEnabled(canCompose&&i>=0);detail.setEnabled(i>=0);
+        for(var b:new JButton[]{up,down,edit,remove,detail})b.setToolTipText(i<0?"先在下方选中一个等待任务":null);}
     void rows(List<SerialQueueState.Row> rows){
         var pending=rows.stream().filter(SerialQueueState.Row::pending).toList();var selected=waiting.getSelectedValue();
         if(!java.util.Collections.list(model.elements()).equals(pending)){model.clear();for(var r:pending){model.addElement(r);if(selected!=null&&selected.id()==r.id())waiting.setSelectedIndex(model.size()-1);}}

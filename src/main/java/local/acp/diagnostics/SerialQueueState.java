@@ -225,6 +225,12 @@ final class SerialQueueState {
       return result;
    }
 
+   // The persistence format already distinguishes undispatched work from an invoked task.
+   // Keep task history/attachments while discarding the old runtime pin and dispatch token.
+   SerialQueueState forReconfirmation() {
+      return restore(snapshot("", List.of(), true, true));
+   }
+
    private void append(String var1) {
       append(var1,List.of());
    }

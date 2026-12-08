@@ -22,6 +22,7 @@ final class DraftAttachments extends JPanel {
             ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     final JButton more = QueueStyle.button("",QueueStyle.Weight.OUTLINE);
     private final Consumer<Path> remove;
+    private final java.util.ArrayList<SwingWorker<ImageIcon,Void>> loads = new java.util.ArrayList<>();
     private List<Path> paths = List.of();
     private boolean expanded, editable;
 
@@ -43,12 +44,20 @@ final class DraftAttachments extends JPanel {
     }
 
     void showFiles(List<Path> files) {
+        Path reveal = files.stream().filter(p -> !paths.contains(p) && AttachmentThumbnail.candidate(p)).reduce((a,b)->b).orElse(null);
         paths = List.copyOf(files);
         if (paths.size() <= COLUMNS) expanded = false;
+        else if (reveal != null && paths.indexOf(reveal) >= COLUMNS) expanded = true;
         render();
+        if (reveal != null && paths.indexOf(reveal)>=COLUMNS) {
+            Component added=grid.getComponent(paths.indexOf(reveal));
+            SwingUtilities.invokeLater(()->{if(added.getParent()==grid)grid.scrollRectToVisible(added.getBounds());});
+        }
     }
 
     private void render() {
+        for(var load:loads)load.cancel(true);
+        loads.clear();
         grid.removeAll();
         int count = expanded ? paths.size() : Math.min(COLUMNS, paths.size());
         grid.setLayout(new GridLayout(0, Math.max(1, Math.min(COLUMNS, count)), 6, 3));
@@ -59,7 +68,8 @@ final class DraftAttachments extends JPanel {
         more.setToolTipText(disclosure);
         more.getParent().setVisible(paths.size() > COLUMNS);
         int rows = (count + COLUMNS - 1) / COLUMNS;
-        int rowHeight = count == 0 ? 0 : grid.getComponent(0).getPreferredSize().height;
+        int rowHeight = 0;
+        for(Component cell:grid.getComponents())rowHeight=Math.max(rowHeight,cell.getPreferredSize().height);
         // Two rows at most; keep the instruction and its enqueue action in reach.
         int visibleRows = Math.min(2, rows);
         scroll.setPreferredSize(new Dimension(1, visibleRows * rowHeight + Math.max(0, visibleRows - 1) * 3));
@@ -69,8 +79,14 @@ final class DraftAttachments extends JPanel {
     }
 
     private JPanel chip(Path path) {
-        var chip = new JPanel();
-        chip.setLayout(new BoxLayout(chip, BoxLayout.LINE_AXIS));
+        boolean picture=AttachmentThumbnail.candidate(path);
+        var chip = picture ? new JPanel(null){
+            @Override public void doLayout(){
+                int width=Math.min(getWidth(),AttachmentThumbnail.SIDE+12);
+                getComponent(0).setBounds(Math.max(0,width-22),0,Math.min(width,22),22);
+                getComponent(1).setBounds(0,2,Math.min(width,AttachmentThumbnail.SIDE),AttachmentThumbnail.SIDE);
+            }
+        } : new JPanel();
         var label = new JLabel();
         label.putClientProperty("html.disable", true);
         label.setText(displayName(path));
@@ -86,7 +102,26 @@ final class DraftAttachments extends JPanel {
         close.addFocusListener(new FocusAdapter() {
             public void focusGained(FocusEvent e) { chip.scrollRectToVisible(new Rectangle(chip.getSize())); }
         });
-        chip.add(label); chip.add(Box.createHorizontalStrut(3)); chip.add(close); chip.add(Box.createHorizontalGlue());
+        if(picture){
+            int side=AttachmentThumbnail.SIDE;
+            chip.setPreferredSize(new Dimension(side+12,side+4));
+            label.setHorizontalAlignment(SwingConstants.CENTER);
+            label.getAccessibleContext().setAccessibleName("图片附件："+displayName(path));
+            close.setOpaque(true);
+            chip.add(close);chip.add(label);
+            var load=new SwingWorker<ImageIcon,Void>(){
+                protected ImageIcon doInBackground()throws Exception{var image=AttachmentThumbnail.read(path);return image==null?null:new ImageIcon(image);}
+                protected void done(){
+                    if(isCancelled())return;
+                    try{var icon=get();if(icon!=null){label.setText("");label.setIcon(icon);return;}}
+                    catch(java.util.concurrent.ExecutionException ignored){}catch(InterruptedException e){Thread.currentThread().interrupt();}
+                    label.setToolTipText("无法预览，仍作为文件附加："+path);
+                }
+            };loads.add(load);load.execute();
+        }else{
+            chip.setLayout(new BoxLayout(chip, BoxLayout.LINE_AXIS));
+            chip.add(label); chip.add(Box.createHorizontalStrut(3)); chip.add(close); chip.add(Box.createHorizontalGlue());
+        }
         return chip;
     }
 

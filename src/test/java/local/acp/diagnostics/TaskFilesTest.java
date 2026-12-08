@@ -173,11 +173,30 @@ public final class TaskFilesTest {
         check(item.files().equals(paths)&&TaskFiles.available(item.files())&&q.invoked(item)&&!q.invoked(item),"restored task invokes once with original selection");TaskFiles.submit(svc,item,CONT);
         check(calls.equals(List.of("submitQueryWithPayloadsInToolWindow","submitQueryInToolWindow")),"two items produce exactly two native requests");
     }
+    static void previews(Path dir,List<Path> files)throws Exception{
+        Path png=dir.resolve("preview.PNG"), invalid=dir.resolve("broken.jpg");
+        try {
+            ImageIO.write(new BufferedImage(600,300,BufferedImage.TYPE_INT_ARGB),"png",png.toFile());
+            Files.writeString(invalid,"invalid image");check(AttachmentThumbnail.read(invalid)==null,"invalid image is not decoded");
+            var ready=new java.util.concurrent.CountDownLatch(2);var draft=new QueuePanelView[1];
+            SwingUtilities.invokeAndWait(()->{
+                var v=draft[0]=new QueuePanelView();v.setCompose(true,true);v.addFiles(files);v.addFiles(List.of(png));
+                var editor=new TaskEditorPanel(new SerialQueueState.EditableTask(1,"inspect",List.of(png)),dir,dir);
+                for(var attachments:List.of(v.attachments,editor.attachments)){
+                    var label=children(attachments,JLabel.class).stream().filter(l->png.toString().equals(l.getToolTipText())).findFirst().orElseThrow();
+                    label.addPropertyChangeListener("icon",e->{var icon=(Icon)e.getNewValue();if(icon.getIconWidth()==72&&icon.getIconHeight()==36)ready.countDown();});
+                }
+            });
+            check(ready.await(8,java.util.concurrent.TimeUnit.SECONDS),"new draft (third attachment) and task editor both render the scaled preview");
+            SwingUtilities.invokeAndWait(()->{removeButton(draft[0],png).doClick(0);check(draft[0].draftFiles().equals(files)&&Files.exists(png),"preview removal preserves original file and other attachments");});
+        } finally {Files.deleteIfExists(png);Files.deleteIfExists(invalid);}
+    }
     public static void main(String[] args)throws Exception{
         Path dir=Files.createTempDirectory("acp-files-test");var created=new ArrayList<Path>();
         try{for(int i=0;i<TaskFiles.MAX+1;i++)created.add(Files.writeString(dir.resolve("对照 "+i+".txt"),"fixture "+i));
             var paths=List.copyOf(created.subList(0,2));var max=TaskFiles.merge(List.of(),created.subList(0,8));try{TaskFiles.merge(max,created.subList(8,9));throw new AssertionError("over limit accepted");}catch(IllegalArgumentException expected){check(max.size()==8,"ninth file cannot alter selection");}
             var same=new ArrayList<Path>();try{for(String parent:List.of("main","test")){Path folder=Files.createDirectory(dir.resolve(parent));same.add(folder);same.add(Files.writeString(folder.resolve("Main.kt"),"fixture"));}var longFile=Files.writeString(dir.resolve("a-very-long-filename-that-will-not-fit-in-a-narrow-tool-window.txt"),"fixture");same.add(longFile);var eight=new ArrayList<Path>(List.of(same.get(1),same.get(3)));eight.addAll(created.subList(0,5));eight.add(longFile);SwingUtilities.invokeAndWait(()->overflow(eight));}finally{for(int i=same.size()-1;i>=0;i--)Files.deleteIfExists(same.get(i));}
+            previews(dir,paths);
             var q=new SerialQueueState(new AtomicBoolean());SwingUtilities.invokeAndWait(()->composer(paths,q));dispatch(paths,q);sdkPayload(paths);
             Path clipboard = Files.createDirectory(dir.resolve("clipboard"));
             try {
