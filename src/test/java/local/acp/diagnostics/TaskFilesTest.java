@@ -183,11 +183,22 @@ public final class TaskFilesTest {
                 var v=draft[0]=new QueuePanelView();v.setCompose(true,true);v.addFiles(files);v.addFiles(List.of(png));
                 var editor=new TaskEditorPanel(new SerialQueueState.EditableTask(1,"inspect",List.of(png)),dir,dir);
                 for(var attachments:List.of(v.attachments,editor.attachments)){
-                    var label=children(attachments,JLabel.class).stream().filter(l->png.toString().equals(l.getToolTipText())).findFirst().orElseThrow();
+                    var label=children(attachments,JButton.class).stream().filter(l->("打开图片："+png).equals(l.getToolTipText())).findFirst().orElseThrow();
                     label.addPropertyChangeListener("icon",e->{var icon=(Icon)e.getNewValue();if(icon.getIconWidth()==72&&icon.getIconHeight()==36)ready.countDown();});
                 }
             });
             check(ready.await(8,java.util.concurrent.TimeUnit.SECONDS),"new draft (third attachment) and task editor both render the scaled preview");
+            SwingUtilities.invokeAndWait(()->{
+                var opened=new ArrayList<Path>();var removed=new ArrayList<Path>();
+                var panel=new DraftAttachments(removed::add,opened::add);
+                panel.setEditable(true);panel.showFiles(List.of(png));
+                var open=children(panel,JButton.class).stream().filter(b->("打开图片："+png).equals(b.getToolTipText())).findFirst().orElseThrow();
+                open.doClick(0);check(opened.equals(List.of(png))&&removed.isEmpty(),"image button opens the exact attachment without removing it");
+                panel.setEditable(false);open.doClick(0);
+                check(opened.size()==2&&removed.isEmpty(),"image remains openable when editing is disabled");
+                panel.setEditable(true);children(panel,JButton.class).stream().filter(b->("从草稿移除："+png).equals(b.getToolTipText())).findFirst().orElseThrow().doClick(0);
+                check(removed.equals(List.of(png))&&opened.size()==2,"remove button does not open image");
+            });
             SwingUtilities.invokeAndWait(()->{removeButton(draft[0],png).doClick(0);check(draft[0].draftFiles().equals(files)&&Files.exists(png),"preview removal preserves original file and other attachments");});
         } finally {Files.deleteIfExists(png);Files.deleteIfExists(invalid);}
     }

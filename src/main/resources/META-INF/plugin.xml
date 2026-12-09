@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>local.acp.session.diagnostics</id>
   <name>Codex 队列</name>
-  <version>0.6.0-rc15</version>
+  <version>0.6.0-rc16</version>
   <vendor>Local project build</vendor>
   <description><![CDATA[
     Local diagnostic tool window for the exact installed Android Studio build.
