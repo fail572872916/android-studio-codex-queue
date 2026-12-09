@@ -47,6 +47,10 @@ python3 build.py --ide-home '/path/to/Android Studio SDK' --headless
 
 ## 版本 tag
 
-候选版本使用带注释的 `v版本号` tag，当前为 `v0.6.0-rc2`，与插件清单中的 `0.6.0-rc2` 对应。tag 应指向包含变更日志、版本说明和验收记录的版本提交。历史 tag 不随新候选版移动。
+最新代码统一维护在 `main`。`codex/0.6-ci-and-acceptance` 的最新代码与 `candidate/builtin-rc9` 的历史已归并到主分支；旧 Built-in 功能此前已在 `2941096` 移植，因此归并历史保留 rc12 的实现及更完整的测试。归并并验证后清理旧分支，历史提交仍可追溯。
+
+候选版本使用带注释的 `v版本号` tag，当前为 `v0.6.0-rc12`，与插件清单中的 `0.6.0-rc12` 对应。tag 应指向包含变更日志、版本说明和验收记录的版本提交。历史 tag 不随新候选版移动。
 
 当前 push 触发条件同时覆盖分支与 tag。分别推送二者时，Actions 会各自产生一次运行；核对产物时应确认提交哈希和 `build-result.json` 中的版本。创建 tag 不会自动创建 GitHub Release。
+
+候选版可在验证后单独发布为 GitHub 预发布版，附上安装 ZIP、同次构建的 SHA-256 和 `build-result.json`。发布页附件不依赖 Actions 产物的 14 天保留期；安装时选择插件 ZIP，不要选择 GitHub 自动生成的源码压缩包。

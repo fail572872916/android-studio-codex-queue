@@ -8,7 +8,9 @@
 
 预览使用插件的 Swing 面板和示例任务渲染，展示亮色和暗色两种状态。
 
-[文档目录](docs/README.md) · [版本变更日志](CHANGELOG.md) · [rc2 实机验收](docs/validation/2026-12-03-rc2.md) · [诊断与日志](docs/logging.md)
+[文档目录](docs/README.md) · [版本变更日志](CHANGELOG.md) · [rc12 版本说明](docs/releases/0.6.0-rc12.md) · [诊断与日志](docs/logging.md)
+
+最新代码统一维护在 `main`，当前版本标签为 `v0.6.0-rc12`。此前开发分支的提交和验收记录保留在主分支历史中，旧版本仍可通过历史 tag 查阅。
 
 ## 兼容性
 
@@ -21,13 +23,13 @@
 
 插件使用 Android Studio 内部接口，**只有上述完整 build 能启用自动发送**。`0.6.0-rc2` 补入 rc9 分支的 Built-in Agent 支持；`0.6.0-rc1` 仍仅支持 Codex ACP。启用时同时锁定会话和 Agent，切换任一项都会停止后续发送并保留等待项。
 
-`0.6.0-rc12` 已在 Windows 的 `17128235` build 上通过编译和自动化检查；该 build 上的 IDE 实际加载和 Agent 发送仍待验收。详情见 [rc12 验证记录](docs/validation/2026-12-08-rc12.md)。
+`0.6.0-rc12` 已在 Windows 的 `17128235` build 上通过编译和自动化检查；归并主分支后也在 macOS arm64 的 `17021952` build 上通过全部 20 组检查并重新打包。该新版 IDE build 上的实际加载和 Agent 发送仍待验收。详情见 [Windows 验证记录](docs/validation/2026-12-08-rc12.md)和[主分支构建记录](docs/validation/2026-12-09-rc12-main.md)。
 
 rc2 在 macOS arm64 的全部 18 组检查通过，恢复、编辑和通知用例分别覆盖两种 Agent 身份。隔离 IDE 的真实 Codex 回归与 [Mac Built-in 实测](docs/validation/2026-12-03-rc2-macos-built-in.md)均验证了正确回复和单次提交；Built-in 中 B 在 A 运行时入队，在 A 结束并回到 READY 的 `3.995` 秒后自动发送。后续[新项目附件实测](docs/validation/2026-12-05-rc2-built-in-attachments.md)通过了两份文本附件（含中文文件名）读取与同会话上下文衔接；复测 B 在 A 运行时入队，在 READY 后 `2.002` 秒自动发送，无重复提交。用户反馈的 [Windows 实测](docs/validation/2026-12-03-rc2-windows.md)也已确认 Built-in 文本队列支持运行中追加、串行发送且无重复提交；复测回复正确，首轮回复不符合预期的记录也予以保留。Windows 附件、图像或二进制附件及构建任务等范围仍待验证。完整范围见 [rc2 验证记录](docs/validation/2026-12-03-rc2.md)和 [rc2 说明](docs/releases/0.6.0-rc2.md)。
 
 ## 安装
 
-1. 准备 `acp-session-diagnostics-0.6.0-rc12.zip`。若还没有安装包，可按下方[从源码构建](#从源码构建)生成，或下载对应提交的[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
+1. 从 [v0.6.0-rc12 发布页](https://github.com/fail572872916/android-studio-codex-queue/releases/tag/v0.6.0-rc12)下载 `acp-session-diagnostics-0.6.0-rc12.zip`。也可按下方[从源码构建](#从源码构建)生成，或下载对应提交的[自动构建产物](#自动构建与下载)。GitHub 的 **Code → Download ZIP** 下载的是源码，不能直接安装。
 2. 建议先用独立的 Android Studio 测试实例。打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择安装包，不用解压，按 IDE 提示应用。
 3. 打开项目和已完成配置的原生 Codex ACP 或 Built-in Agent 会话，在右侧工具窗口栏点 **Codex 队列**。找不到入口时，按 **Ctrl+Shift+A** 搜索 **添加到 Codex 队列**。
 
@@ -102,7 +104,7 @@ GitHub Actions 的 **Build plugin** 工作流会在提交、Pull Request 和手�
 
 在仓库的 **Actions → Build plugin → 某次成功运行 → Artifacts** 中下载 `codex-queue-平台-架构`，解开产物压缩包后，选择其中的 `acp-session-diagnostics-版本.zip` 安装。旁边的 `.zip.sha256` 可核对安装包，`build-result.json` 列出通过和跳过的测试。安装产物保留 14 天，日志与布局预览保留 7 天。
 
-CI 使用 `--headless` 运行 18 组插件测试，明确跳过需要真实窗口的 `WindowOwnerTest`；另有 6 个 SDK 准备测试（Windows 跳过 Unix tar 符号链接测试）。CI 验证编译、自动检查和打包，原生 Agent 发送仍需按[实机验收步骤](docs/testing.md)检查。SDK 准备脚本需要 Python 3.12+，工作流会自动安装；普通本地构建仍可使用原有 Python 3 环境。实现与维护说明见 [CI 说明](docs/ci.md)。
+CI 使用 `--headless` 运行 19 组插件检查（含布局检查），明确跳过需要真实窗口的 `WindowOwnerTest`；另有 6 个 SDK 准备测试（Windows 跳过 Unix tar 符号链接测试）。CI 验证编译、自动检查和打包，原生 Agent 发送仍需按[实机验收步骤](docs/testing.md)检查。SDK 准备脚本需要 Python 3.12+，工作流会自动安装；普通本地构建仍可使用原有 Python 3 环境。实现与维护说明见 [CI 说明](docs/ci.md)。
 
 ## 仓库结构
 
