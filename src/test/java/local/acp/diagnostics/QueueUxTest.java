@@ -51,6 +51,7 @@ public final class QueueUxTest {
     static void layout(Container c){c.doLayout();for(var child:c.getComponents())if(child instanceof Container inner)layout(inner);}
     static void panel(){
         var p=new QueuePanelView();var q=newQueue();p.setCompose(true,true);p.rows(q.rows());
+        check(p.remove.getParent().isVisible()&&!p.remove.isEnabled(),"pending actions remain visible but disabled without selection");
         p.addTask.addActionListener(e->{check(q.add(p.input.getText())==null,"UI submission accepted");p.input.setText("");p.rows(q.rows());});
         p.input.requestFocusInWindow();check(!p.addTask.isEnabled() && !q.reserved(),"focusing the empty composer does not arm it");
         int mod=System.getProperty("os.name","").startsWith("Mac")?InputEvent.META_DOWN_MASK:InputEvent.CTRL_DOWN_MASK;
@@ -62,7 +63,7 @@ public final class QueueUxTest {
         p.setCompose(true,true);shortcut.actionPerformed(null);p.input.setText("C");p.addTask.doClick(0);
         p.waiting.setSelectedIndex(1);check(p.up.isEnabled()&&p.down.isEnabled()&&p.remove.isEnabled(),"only selected pending item has edit controls");
         q.move(2,-1);p.rows(q.rows());p.rows(q.rows());check(p.waiting.getSelectedValue().id()==2&&p.waiting.getSelectedIndex()==0&&!p.up.isEnabled(),"selection follows task after reorder and polling");
-        q.delete(2);p.rows(q.rows());check(p.waiting.isSelectionEmpty()&&!p.remove.isEnabled(),"deletion cannot silently select another task");
+        q.delete(2);p.rows(q.rows());check(p.waiting.isSelectionEmpty()&&!p.remove.isEnabled()&&p.remove.getParent().isVisible(),"deletion cannot silently select another task and actions remain visible");
         p.mode.setText("启用队列…");p.current.setText("当前没有队列任务执行");p.setSize(340,520);layout(p);
         check(p.room.getHeight()>0&&p.pendingTitle.getHeight()>0&&p.current.getHeight()>0&&p.input.getWidth()>90&&p.waiting.getWidth()>90,"key controls have space at side-panel width");
         check(p.history.getParent() instanceof JPopupMenu && p.copy.getParent()==p.history.getParent(),"history and diagnostic controls off the main surface");

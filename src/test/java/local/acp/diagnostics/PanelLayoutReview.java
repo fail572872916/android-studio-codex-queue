@@ -48,6 +48,7 @@ public final class PanelLayoutReview {
         Rectangle room=bounds(p.room,body),keys=bounds(p.shortcut,body),editor=bounds(p.input,body),files=bounds(p.attachments,body),attach=bounds(p.chooseFiles,body),submit=bounds(p.addTask,body),sender=bounds(p.mode,body),current=bounds(p.current,body),list=bounds(p.waiting,body);
         require(room.getMaxY()<=keys.y && keys.getMaxY()<=editor.y && editor.getMaxY()<=files.y && files.getMaxY()<=submit.y,"draft first, with its files below the instruction");
         require(attach.y==submit.y && attach.getMaxX()<submit.x && submit.getMaxY()<=sender.y && sender.getMaxY()<=current.y && current.getMaxY()<=list.y,"distinct file, enqueue, delivery and monitoring controls at "+w+" × "+h);
+        require(bounds(p.remove,body).getMaxY()<=list.y && p.remove.getParent().isVisible(),"pending actions stay visible above the list at "+w);
         var counts=bounds(p.statsCounts,body);require(counts.width>=p.statsCounts.getPreferredSize().width && counts.getMaxY()<=current.y,"stats fit above the current task at "+w);
         for(var b:new JButton[]{p.mode,p.more,p.chooseFiles,p.addTask,p.detail,p.edit,p.up,p.down,p.remove,p.statsDetails}){
             if(!b.isVisible()||b.getParent()==p.detail.getParent()&&!p.detail.getParent().isVisible())continue;

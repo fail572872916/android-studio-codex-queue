@@ -45,9 +45,9 @@ import kotlinx.coroutines.CompletableJob;
 import kotlinx.coroutines.JobKt;
 
 public final class DiagnosticToolWindowFactory implements ToolWindowFactory, DumbAware {
-   static final String VERSION = "0.6.0-rc12";
+   static final String VERSION = "0.6.0-rc16";
    static final String NOTIFICATION_GROUP = "Codex Queue";
-   private static final AtomicReference<ProjectRunAccess> PROJECT_OWNER = new AtomicReference<>();
+   private static final AtomicReference<ProjectRunAccess.Claim> PROJECT_OWNER = new AtomicReference<>();
 
    public void createToolWindowContent(Project var1, ToolWindow var2) {
       try {
@@ -110,7 +110,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       private String hostSnapshot = "尚未启用，未读取 Agent 服务。";
       private String roomTitle;
       private boolean previewing, previewLostWindow;
-      private final ProjectRunAccess access = new ProjectRunAccess(PROJECT_OWNER);
+      private final ProjectRunAccess access;
       private Window projectFrame;
       private final PropertyChangeListener windowWatcher = event -> onWindowChanged((Window)event.getNewValue());
       private SessionPinState sessionPin = new SessionPinState();
@@ -140,6 +140,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
 
       ProbePanel(Project var1) {
          this.project = var1;
+         this.access = new ProjectRunAccess(PROJECT_OWNER, var1.getName(), this::relinquishQueue);
          if(var1.getBasePath()!=null) chooserRoot=Path.of(var1.getBasePath());
          clipboardDirectory=Path.of(PathManager.getSystemPath(), "codex-queue", "clipboard", var1.getLocationHash());
          this.build = ApplicationInfo.getInstance().getBuild().asString();
@@ -308,7 +309,7 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          if(!ProjectRunAccess.supportsBuild(build)||!layoutOK()||ProjectRunAccess.path(path)==null||f==null||WindowScope.focus(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),f)!=SerialQueueState.Focus.BOUND||!AgentProjectTrust.INSTANCE.isAgentAllowed(project)){
             notifyUser("无法启用：请核对 IDE 版本、当前项目窗口和原生 Agent 的项目信任。");return;
          }
-         if(PROJECT_OWNER.get()!=null){notifyUser("另一项目已启用队列。请先在原窗口结束本轮。");return;}
+         var previous = PROJECT_OWNER.get();
          if(listener!=null){notifyUser("监听器未清理，请查看诊断并重新打开测试项目。");return;}
          projectFrame=f;previewing=true;previewLostWindow=false;notifyUser("");refreshTasks();
          KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("activeWindow",windowWatcher);
@@ -321,22 +322,30 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
             timer.start();var ticket=new ActivationTicket(path,f,binding,listenedManager,before.currentId(),NativeAgent.from(before));
             queue.bindBeforeStart(ticket.id(),before.status());
             String title=roomTitle==null?"当前原生会话":roomTitle;
-            Object[] keys={"启用自动发送","暂不开启"};
+            Object[] keys={previous==null?"启用自动发送":"切换到此项目并启用","暂不开启"};
+            String handoff=previous==null?"":"\n\n项目「"+safe(previous.projectName())+"」的自动发送将停止，等待项和草稿会保留。"
+                  +"\n若有已发出的原生任务，它会继续运行，结果需在原会话核对，不会自动重发。";
             String recovery=queue.uncertainCount()==0?"":"\n\n恢复记录中有 "+queue.uncertainCount()+" 个已发出任务结果待核对，不会自动重发。请先核对原生会话记录。";
-            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\nAgent："+ticket.agent().label+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n报表代号："+ReportSession.label(ReportSession.key(ticket.id()),null)+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+recovery,"在这个会话启用队列？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
+            int answer=JOptionPane.showOptionDialog(this,"项目："+path+"\nAgent："+ticket.agent().label+"\n会话："+title+"\n会话 ID："+ticket.id()+"\n报表代号："+ReportSession.label(ReportSession.key(ticket.id()),null)+"\n\n当前等待 "+queue.pendingCount()+" 项，确认后将依次发送。\n排空后，空闲时新加入的任务也会直接发送。"+handoff+recovery,previous==null?"在这个会话启用队列？":"切换自动发送项目？",JOptionPane.DEFAULT_OPTION,JOptionPane.QUESTION_MESSAGE,null,keys,keys[1]);
             if(answer!=0){notifyUser("未启用，暂存的任务已保留。");return;}
             if(disposed||project.isDisposed())return;
             var after=readGuard(true);why=ticket.refusal(project.getBasePath(),WindowManager.getInstance().getFrame(project),binding,listenedManager,after,previewLostWindow||currentFocus()==SerialQueueState.Focus.UNBOUND_WINDOW);
             if(why!=null){notifyUser("未启用："+why);return;}
-            if(!access.enable(build,ticket.path(),project.getBasePath(),f,AgentProjectTrust.INSTANCE.isAgentAllowed(project),layoutOK())){notifyUser("未启用：项目条件已改变或队列已被占用。");return;}
-            why=sessionPin.lock(submissionGuard(),ticket.id(),ticket.agent(),queue.usedInProcess());
-            if(why==null){var guard=submissionGuard();why=sessionPin.observe(guard)?sessionPin.invalidReason():queue.beginConfirmed(guard);}
+            // Prepare the new session before asking the old project to stop. Dispatch still
+            // requires real project access, and cannot run during this synchronous commit.
+            why=sessionPin.lock(after,ticket.id(),ticket.agent(),queue.usedInProcess());
+            if(why==null){var guard=readGuard(true);why=sessionPin.observe(guard)?sessionPin.invalidReason():queue.beginConfirmed(guard);}
             if(why!=null){notifyUser("未启用："+why);return;}
+            if(WindowManager.getInstance().getFrame(project)!=f||!access.enable(build,ticket.path(),project.getBasePath(),f,
+                  AgentProjectTrust.INSTANCE.isAgentAllowed(project),layoutOK(),previous)){
+               notifyUser("未启用：项目条件或占用状态已改变，请重新确认。等待项已保留。");return;
+            }
             committed=true;record("PROJECT_ENABLED | SESSION_PIN_LOCKED | QUEUE_ARMED | agent="+ticket.agent().id+" | conversation="+safe(ticket.id())+" | pending="+queue.pendingCount());
+            if(previous!=null)notifyUser("已在此项目启用自动发送。");
          } catch(RuntimeException|LinkageError ex){notifyUser("无法启用，请查看诊断。");record("ENABLE_FAILED | "+safe(ex.getClass().getName()));}
          finally{
             previewing=false;
-            if(!committed){releaseWatch();sessionPin=new SessionPinState();roomTitle=null;}
+            if(!committed){releaseWatch();resetForReconfirmation();}
             refreshTasks();
          }
          if(committed){poll();input.requestFocusInWindow();}
@@ -345,6 +354,24 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
          KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("activeWindow",windowWatcher);
          access.disable();projectFrame=null;timer.stop();observation.stop();binding=null;String err=detachListener();
          if(err!=null)record("LISTENER_CLEANUP_FAILED | "+safe(err));
+      }
+      private synchronized void relinquishQueue(){
+         if(!access.enabled())return;
+         stopSubmission("自动发送已切换到另一项目");
+         releaseWatch();
+         resetForReconfirmation();
+         hostSnapshot="已移交自动发送，未发送任务和草稿已保留。";
+         record("PROJECT_HANDED_OFF | pending="+queue.pendingCount()+" | uncertain="+queue.uncertainCount());
+         notifyUser("自动发送已切换到另一项目。任务和草稿已保留；在此继续前请重新确认会话。"
+               +(queue.uncertainCount()==0?"":"请在原生会话核对已发出的任务。"));
+         refreshTasks();
+      }
+      private void resetForReconfirmation(){
+         if(queue.reserved()){
+            queue=queue.forReconfirmation();
+            notificationState=new QueueNotificationState(queue);
+         }
+         sessionPin=new SessionPinState();activeDispatch=null;invocationTime=0;waitNoticeShown=false;haltRecorded=false;roomTitle=null;lastStatus=null;
       }
       private synchronized void confirmEnd(){
          if(previewing)return;Object[] opts={"结束本轮","返回"};
@@ -826,15 +853,17 @@ public final class DiagnosticToolWindowFactory implements ToolWindowFactory, Dum
       }
 
       private void invalidateSubmission(String var1) {
-         this.invalidatePin(var1);
-         this.queue.halt(var1);
+         this.stopSubmission(var1);
          if (SwingUtilities.isEventDispatchThread()) this.refreshTasks(); else SwingUtilities.invokeLater(this::refreshTasks);
+      }
 
+      private void stopSubmission(String reason) {
+         this.invalidatePin(reason);
+         this.queue.halt(reason);
          if (this.submissionOwner != null) {
             if (!this.queue.hasInvokedCurrent()) this.submissionOwner.cancel(new CancellationException("Queue scope closed"));
             this.submissionOwner = null;
          }
-
       }
 
       public synchronized void dispose() {

@@ -9,11 +9,20 @@ final class ProjectRunAccess {
     static boolean supportsBuild(String build) {
         return "AI-262.10968.63.2623.17021952".equals(build) || "AI-262.10968.63.2623.17128235".equals(build);
     }
-    private final AtomicReference<ProjectRunAccess> owner;
-    private Path root;
-    private Object frame;
+    // Each activation has its own identity, even if the same panel enables again.
+    record Claim(ProjectRunAccess access, Path root, Object frame) {
+        String projectName() { return access.projectName; }
+    }
 
-    ProjectRunAccess(AtomicReference<ProjectRunAccess> owner) { this.owner = owner; }
+    private final AtomicReference<Claim> owner;
+    private final String projectName;
+    private final Runnable relinquish;
+
+    ProjectRunAccess(AtomicReference<Claim> owner, String projectName, Runnable relinquish) {
+        this.owner = owner;
+        this.projectName = projectName;
+        this.relinquish = relinquish;
+    }
 
     static Path path(String value) {
         if (value == null || value.isBlank()) return null;
@@ -21,18 +30,28 @@ final class ProjectRunAccess {
         catch (InvalidPathException e) { return null; }
     }
 
-    boolean enable(String build, String confirmed, String current, Object currentFrame, boolean trusted, boolean layoutOK) {
+    // Enable/handoff runs on the EDT after the destination session has been revalidated and armed.
+    boolean enable(String build, String confirmed, String current, Object currentFrame, boolean trusted,
+                   boolean layoutOK, Claim confirmedOwner) {
         Path chosen = path(confirmed);
         if (!supportsBuild(build) || !trusted || !layoutOK || chosen == null || !chosen.equals(path(current))
-                || currentFrame == null || !owner.compareAndSet(null, this)) return false;
-        root = chosen;
-        frame = currentFrame;
-        return true;
+                || currentFrame == null) return false;
+        Claim previous = owner.get();
+        if (previous != null) {
+            if (previous != confirmedOwner || previous.access() == this) return false;
+            previous.access().relinquish.run();
+        }
+        return owner.compareAndSet(null, new Claim(this, chosen, currentFrame));
     }
 
-    boolean enabled() { return owner.get() == this; }
+    boolean enabled() { return owns(owner.get()); }
+    private boolean owns(Claim claim) { return claim != null && claim.access() == this; }
     boolean allows(String current, Object currentFrame) {
-        return enabled() && frame == currentFrame && root.equals(path(current));
+        Claim claim = owner.get();
+        return owns(claim) && claim.frame() == currentFrame && claim.root().equals(path(current));
     }
-    void disable() { owner.compareAndSet(this, null); frame = null; root = null; }
+    void disable() {
+        Claim claim = owner.get();
+        if (owns(claim)) owner.compareAndSet(claim, null);
+    }
 }
